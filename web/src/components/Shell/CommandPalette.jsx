@@ -7,13 +7,14 @@ import { Search } from 'lucide-react';
 // backend (buscar un cliente, una factura, etc. por texto), así que no se
 // finge esa función. Se amplía cuando ese endpoint exista.
 const DESTINOS = [
-  { label: 'Torre de Control', to: '/' },
+  { label: 'Panel general', to: '/' },
   { label: 'Core y Configuración', to: '/core' },
   { label: 'Inventario y Logística', to: '/inventario' },
   { label: 'Compras y Abastecimiento', to: '/compras' },
   { label: 'Ventas y Facturación', to: '/ventas' },
   { label: 'Tesorería', to: '/tesoreria' },
   { label: 'Contabilidad y Finanzas', to: '/contabilidad' },
+  { label: 'Remuneraciones', to: '/remuneraciones' },
 ];
 
 export default function CommandPalette({ open, onClose }) {
@@ -33,23 +34,23 @@ export default function CommandPalette({ open, onClose }) {
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 bg-black/60" onClick={onClose}>
-      <div className="glass w-[480px] rounded-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-white/10">
-          <Search size={16} className="text-white/40" />
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 bg-black/40" onClick={onClose}>
+      <div className="card w-[480px] rounded-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-line">
+          <Search size={16} className="text-muted" />
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}
             placeholder="Ir a un módulo… (Esc para cerrar)"
-            className="bg-transparent outline-none text-sm text-white flex-1" />
-          <kbd className="text-[10px] text-white/30 border border-white/10 rounded px-1.5 py-0.5">Ctrl K</kbd>
+            className="bg-transparent outline-none text-sm text-ink flex-1" />
+          <kbd className="text-[10px] text-muted border border-line rounded px-1.5 py-0.5">Ctrl K</kbd>
         </div>
         <div className="max-h-72 overflow-y-auto">
           {results.map((r) => (
             <button key={r.to} onClick={() => { navigate(r.to); onClose(); }}
-              className="w-full text-left px-4 py-2.5 text-sm text-white/80 hover:bg-white/5 hover:text-cyan transition">
+              className="w-full text-left px-4 py-2.5 text-sm text-ink hover:bg-brand-soft transition">
               {r.label}
             </button>
           ))}
-          {!results.length && <div className="px-4 py-3 text-sm text-white/30">Sin resultados.</div>}
+          {!results.length && <div className="px-4 py-3 text-sm text-muted">Sin resultados.</div>}
         </div>
       </div>
     </div>

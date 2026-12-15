@@ -1,42 +1,58 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------
-   Identidad visual "Futurista / High-Tech Enterprise" pedida: dark mode
-   profundo, paneles glassmorphism, acentos neón. Tokens centralizados acá
-   (Tailwind v4 los lee directo de este @theme, sin tailwind.config.js).
+   Identidad visual real de Tributa Gestión (mockup "Producción — mockup
+   de pantallas (Abastecimiento)"): modo claro, logo real, azul marino de
+   marca, verde de acción, celeste para gráficos, ámbar para alertas.
+   Tokens centralizados acá (Tailwind v4 los lee directo de este @theme,
+   sin tailwind.config.js).
 --------------------------------------------------------------------- */
 @theme {
-  --color-bg-deep: #090d16;
-  --color-bg-panel: #0b0f19;
-  --color-cyan: #00f0ff;
-  --color-violet: #7000ff;
-  --color-emerald: #10b981;
+  --color-brand: #0e2a47;
+  --color-brand-dark: #081a2e;
+  --color-brand-soft: #e8edf3;
+  --color-accent: #15803d;
+  --color-accent-soft: #dcfce7;
+  --color-celeste: #2e8fc6;
   --color-amber: #f59e0b;
-  --color-crimson: #ef4444;
+  --color-amber-soft: #fef3c7;
+  --color-crimson: #b23a3a;
+  --color-crimson-soft: #f8e2e2;
+  --color-bg: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-ink: #1b2430;
+  --color-muted: #5c6673;
+  --color-line: #dde1e6;
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, sans-serif;
+  --font-mono-fin: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 html, body, #root { height: 100%; }
 body {
-  background: var(--color-bg-deep);
-  color: #e6edf3;
+  background: var(--color-bg);
+  color: var(--color-ink);
   font-family: var(--font-sans);
 }
 
+h1, h2, h3, h4, .font-display { font-family: var(--font-display); }
+
 /* Cifras financieras / KPIs / tablas: SIEMPRE tabular-nums, para que las
    columnas de números alineen perfecto. */
-.tnum { font-variant-numeric: tabular-nums; }
+.tnum { font-variant-numeric: tabular-nums; font-family: var(--font-mono-fin); }
 
-.glass {
-  background: rgb(15 23 42 / 0.6);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgb(255 255 255 / 0.1);
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 0.6rem;
+  box-shadow: 0 1px 3px rgb(20 30 45 / 0.06);
 }
 
-.glow-cyan { box-shadow: 0 0 24px -4px rgb(0 240 255 / 0.35); }
-.glow-violet { box-shadow: 0 0 24px -4px rgb(112 0 255 / 0.35); }
+.badge { display: inline-flex; align-items: center; gap: .3rem; font-size: .7rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; }
+.badge-ok { background: var(--color-accent-soft); color: #166534; }
+.badge-warn { background: var(--color-amber-soft); color: #92400e; }
+.badge-bad { background: var(--color-crimson-soft); color: var(--color-crimson); }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.12); border-radius: 999px; }
+::-webkit-scrollbar-thumb { background: rgb(14 42 71 / 0.18); border-radius: 999px; }

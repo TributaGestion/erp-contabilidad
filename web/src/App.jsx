@@ -8,7 +8,7 @@ import ModulePlaceholder from './pages/ModulePlaceholder';
 function Gate() {
   const { user } = useAuth();
   if (user === undefined) {
-    return <div className="min-h-screen flex items-center justify-center bg-bg-deep text-white/40 text-sm">Cargando…</div>;
+    return <div className="min-h-screen flex items-center justify-center bg-bg text-muted text-sm">Cargando…</div>;
   }
   if (!user) return <Login />;
   return (
