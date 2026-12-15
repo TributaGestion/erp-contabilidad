@@ -1,5 +1,6 @@
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
@@ -375,7 +376,26 @@ app.get('/api/reportes/balance', async (req, res) => {
   });
 });
 
-// ---------- Frontend estático ----------
+// ---------- Frontend nuevo (React, en migración) ----------
+// Vive en /nuevo, sin tocar la app clásica que sigue en / — así el usuario
+// puede ver el diseño nuevo (marca real + dashboards ejecutivos) sin que
+// se le rompa nada de lo que ya usa a diario. public-react/ sólo existe si
+// se corrió "npm run build" dentro de web/; si no existe, /nuevo
+// simplemente no sirve nada (no rompe el resto del servidor).
+const publicReactDir = path.join(__dirname, '..', 'public-react');
+if (fs.existsSync(publicReactDir)) {
+  app.use('/nuevo', express.static(publicReactDir));
+  // React Router (BrowserRouter) maneja rutas como /nuevo/core del lado del
+  // cliente — cualquier ruta bajo /nuevo que no sea un archivo estático debe
+  // devolver el mismo index.html para que la app arranque y navegue sola.
+  app.get('/nuevo/*', (req, res) => {
+    res.sendFile(path.join(publicReactDir, 'index.html'));
+  });
+} else {
+  console.warn('[server] public-react/ no existe todavía — corre "npm run build" dentro de web/ para publicar /nuevo');
+}
+
+// ---------- Frontend clásico (estático) ----------
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const PORT = process.env.PORT || 3000;

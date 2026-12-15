@@ -8,6 +8,10 @@ import { defineConfig } from 'vite'
 // servidor Express (puerto 3000, "npm start" en la raíz del proyecto).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Se sirve en producción bajo /nuevo/ (ver src/server.js), junto a la app
+  // clásica en /. Con base '/' los assets (JS/CSS) quedarían apuntando a
+  // /assets/... en vez de /nuevo/assets/... y no cargarían.
+  base: '/nuevo/',
   server: {
     proxy: {
       '/api': { target: 'http://localhost:3000', changeOrigin: true },

@@ -28,9 +28,14 @@ function Gate() {
   );
 }
 
+// basename: en producción esta app vive en /nuevo (junto a la app clásica
+// en /, ver src/server.js); en desarrollo (Vite en su propio puerto) no hay
+// prefijo, así que se usa solo cuando el build real corre bajo ese path.
+const basename = import.meta.env.PROD ? '/nuevo' : '/';
+
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={basename}>
       <AuthProvider>
         <Gate />
       </AuthProvider>
