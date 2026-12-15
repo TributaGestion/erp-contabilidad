@@ -13,6 +13,10 @@ const centralizar = require('./centralizar');
 const auth = require('./auth');
 
 const app = express();
+// Railway (y cualquier hosting con proxy) termina el HTTPS antes de llegar a
+// Express. Sin esto, con NODE_ENV=production la cookie "secure" nunca se envía
+// y el login parece funcionar pero la sesión no queda guardada.
+app.set('trust proxy', 1);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 app.use(express.json());
@@ -51,6 +55,7 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 app.get('/api/auth/me', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   if (!req.session.userId) return res.json({ user: null });
   res.json({ user: { id: req.session.userId, email: req.session.email } });
 });
