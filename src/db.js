@@ -3,8 +3,16 @@
 // schema de esta misma base de datos: abastecimiento, clientes, proveedores,
 // tesoreria, remuneraciones — ver doc del proyecto, decisión de arquitectura.)
 
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 require('dotenv').config();
+
+// node-pg, por defecto, parsea las columnas DATE a un objeto Date de JS en la
+// medianoche LOCAL del proceso. Al serializar esa fecha a JSON (toISOString)
+// queda en UTC, y el navegador del usuario (horario de Chile, detrás de UTC)
+// la vuelve a correr un día hacia atrás al formatearla. Para evitar ese
+// desfase en toda la aplicación, dejamos las columnas DATE (OID 1082) como
+// el string "YYYY-MM-DD" tal cual viene de Postgres, sin pasar por Date.
+types.setTypeParser(1082, (val) => val);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,

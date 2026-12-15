@@ -80,6 +80,10 @@
   <div class="app-shell">
     <div class="sidebar">
       <div class="brand">Tributa Gestión<br><span style="font-weight:400;font-size:.78rem;color:#c7d2e0">ERP</span></div>
+      <div style="padding:.8rem 1rem;border-bottom:1px solid rgba(255,255,255,.12)">
+        <label style="color:#c7d2e0">Empresa activa</label>
+        <select id="global-empresa" onchange="onGlobalEmpresaChange()"><option value="">Selecciona una empresa…</option></select>
+      </div>
       <nav id="module-nav">
         <button class="nav-item active" data-module="contabilidad">Contabilidad</button>
         <button class="nav-item" data-module="abastecimiento">Abastecimiento</button>
@@ -282,7 +286,7 @@
               <div><label>Producto terminado</label><select id="ab-op-producto" onchange="abPrellenarOrden()"></select></div>
               <div><label>N° de orden</label><input id="ab-op-numero"></div>
               <div><label>Fecha</label><input id="ab-op-fecha" type="date"></div>
-              <div><label>Bodega</label><select id="ab-op-bodega"></select></div>
+              <div><label>Bodega</label><select id="ab-op-bodega" onchange="abPrellenarOrden()"></select></div>
               <div><label>Cantidad a producir</label><input id="ab-op-cantidad" type="number" onchange="abPrellenarOrden()"></div>
               <div><label>Mano de obra directa (total)</label><input id="ab-op-mo" type="number"></div>
             </div>
@@ -383,6 +387,10 @@
           </div>
           <button class="btn" onclick="tesCrearMovimiento()">Guardar movimiento</button>
         </div>
+        <div class="card">
+          <h3 style="margin-bottom:.6rem">Movimientos</h3>
+          <table><thead><tr><th>Fecha</th><th>Cuenta</th><th>Tipo</th><th class="num">Monto</th><th>Glosa</th></tr></thead><tbody id="tes-movimientos-tbody"></tbody></table>
+        </div>
       </section>
 
       <!-- ================= REMUNERACIONES ================= -->
@@ -397,6 +405,11 @@
             <div><label>Cargo</label><input id="rem-emp-cargo"></div>
             <div><label>Sueldo base</label><input id="rem-emp-sueldo" type="number"></div>
             <div><label>Fecha de ingreso</label><input id="rem-emp-fecha" type="date"></div>
+            <div><label>AFP</label><select id="rem-emp-afp">
+              <option value="capital">Capital</option><option value="cuprum">Cuprum</option><option value="habitat">Habitat</option>
+              <option value="modelo">Modelo</option><option value="planvital">PlanVital</option><option value="provida">ProVida</option><option value="uno">Uno</option>
+            </select></div>
+            <div><label>Tipo de contrato</label><select id="rem-emp-contrato"><option value="indefinido">Indefinido</option><option value="plazo_fijo">Plazo fijo</option></select></div>
           </div>
           <button class="btn" onclick="remCrearEmpleado()">Guardar empleado</button>
         </div>
@@ -411,12 +424,12 @@
             <div><label>Empleado</label><select id="rem-liq-empleado"></select></div>
             <div><label>Periodo</label><input id="rem-liq-periodo" type="month"></div>
           </div>
-          <p class="note" style="margin-bottom:.6rem">Se calcula con 10% previsión + 7% salud por defecto sobre el sueldo base — ajustable más adelante por empleado.</p>
+          <p class="note" style="margin-bottom:.6rem">Calcula sola: gratificación legal (tope 4,75 IMM anual), AFP 10% + comisión variable de la AFP del empleado, salud 7%, seguro de cesantía (según tipo de contrato) e impuesto único de 2ª categoría. Es una simplificación — no reemplaza un sistema de remuneraciones certificado; revisa los parámetros (tabla de impuesto, comisiones AFP, valor UF) en <code>src/modules/remuneraciones.js</code>, que deben actualizarse periódicamente.</p>
           <button class="btn" onclick="remGenerarLiquidacion()">Generar liquidación</button>
         </div>
         <div class="card">
           <h3 style="margin-bottom:.6rem">Liquidaciones</h3>
-          <table><thead><tr><th>Periodo</th><th>Empleado</th><th class="num">Sueldo base</th><th class="num">Previsión</th><th class="num">Salud</th><th class="num">Líquido</th></tr></thead><tbody id="rem-liquidaciones-tbody"></tbody></table>
+          <table><thead><tr><th>Periodo</th><th>Empleado</th><th class="num">Sueldo base</th><th class="num">Gratificación</th><th class="num">AFP+comisión</th><th class="num">Salud</th><th class="num">Cesantía</th><th class="num">Imp. único</th><th class="num">Líquido</th></tr></thead><tbody id="rem-liquidaciones-tbody"></tbody></table>
         </div>
       </section>
     </div>
@@ -430,6 +443,11 @@ let abBodegas = [];
 let abRecetaLineas = [];
 let abFacturaLineas = [];
 let abOrdenLineas = [];
+// Empresa activa: Abastecimiento, Clientes, Proveedores, Tesorería y
+// Remuneraciones operan siempre sobre UNA empresa a la vez (igual que
+// Contabilidad) — Tributa Gestión lleva varias empresas y no deben mezclarse
+// datos de una con otra. Se recuerda entre sesiones en localStorage.
+let currentEmpresaId = localStorage.getItem('erp_empresa_activa') || '';
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -439,6 +457,30 @@ async function api(path, opts = {}) {
 }
 function msg(el, text, type) { document.getElementById(el).innerHTML = text ? `<div class="msg ${type}">${text}</div>` : ''; }
 function fmt(n) { return Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 0 }); }
+// Formatea una fecha "YYYY-MM-DD" (o con hora pegada atrás) SIN pasar por
+// Date/huso horario — new Date("YYYY-MM-DD") se interpreta como UTC y, en un
+// navegador en horario de Chile, toLocaleDateString la corre un día hacia
+// atrás. Esto evita ese desfase.
+function fmtFecha(iso) {
+  if (!iso) return '—';
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return iso;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+// Validación de dígito verificador de RUT chileno (módulo 11) — espejo de
+// src/rut.js en el backend, para avisar al usuario antes de enviar el form.
+function rutValido(rut) {
+  const limpio = String(rut || '').replace(/[^0-9kK]/g, '').toUpperCase();
+  if (limpio.length < 2) return false;
+  const cuerpo = limpio.slice(0, -1);
+  const dv = limpio.slice(-1);
+  if (!/^\d+$/.test(cuerpo)) return false;
+  let suma = 0, mult = 2;
+  for (let i = cuerpo.length - 1; i >= 0; i--) { suma += Number(cuerpo[i]) * mult; mult = mult === 7 ? 2 : mult + 1; }
+  const resto = 11 - (suma % 11);
+  const dvEsperado = resto === 11 ? '0' : resto === 10 ? 'K' : String(resto);
+  return dvEsperado === dv;
+}
 
 async function checkSession() {
   const { user } = await api('/api/auth/me');
@@ -448,11 +490,7 @@ async function checkSession() {
     document.getElementById('who-email').textContent = user.email;
     await loadEmpresasEverywhere();
     await loadSiiStatus();
-    await abRecargarTodo();
-    await loadClientes();
-    await loadProveedores();
-    await loadTesoreria();
-    await loadRemuneraciones();
+    await recargarModulosPorEmpresa();
   } else {
     document.getElementById('login-screen').classList.remove('hidden');
     document.getElementById('app').classList.add('hidden');
@@ -515,12 +553,40 @@ async function loadEmpresasEverywhere() {
 
   const selects = ['sii-empresa', 'csv-empresa', 'doc-empresa', 'lm-empresa', 'bal-empresa'];
   const opts = empresas.map((e) => `<option value="${e.id}">${e.razon_social} (${e.rut})</option>`).join('');
-  selects.forEach((id) => { document.getElementById(id).innerHTML = opts; });
+  selects.forEach((id) => { const prev = document.getElementById(id).value; document.getElementById(id).innerHTML = opts; if (prev) document.getElementById(id).value = prev; });
+
+  // Selector global de "empresa activa", usado por Abastecimiento, Clientes,
+  // Proveedores, Tesorería y Remuneraciones — antes estos módulos eran
+  // globales y mezclaban datos de todas las empresas entre sí.
+  const globalSel = document.getElementById('global-empresa');
+  globalSel.innerHTML = '<option value="">Selecciona una empresa…</option>' + opts;
+  if (currentEmpresaId && empresas.some((e) => String(e.id) === String(currentEmpresaId))) {
+    globalSel.value = currentEmpresaId;
+  } else {
+    currentEmpresaId = '';
+    localStorage.removeItem('erp_empresa_activa');
+  }
 
   if (!accounts.length) {
     const { accounts: acc } = await api('/api/accounts');
     accounts = acc;
   }
+}
+
+function onGlobalEmpresaChange() {
+  currentEmpresaId = document.getElementById('global-empresa').value;
+  if (currentEmpresaId) localStorage.setItem('erp_empresa_activa', currentEmpresaId);
+  else localStorage.removeItem('erp_empresa_activa');
+  recargarModulosPorEmpresa();
+}
+
+// Recarga, en orden, todos los módulos que dependen de la empresa activa.
+async function recargarModulosPorEmpresa() {
+  await abRecargarTodo();
+  await loadClientes();
+  await loadProveedores();
+  await loadTesoreria();
+  await loadRemuneraciones();
 }
 
 async function loadSiiStatus() {
@@ -533,6 +599,7 @@ async function loadSiiStatus() {
 async function crearEmpresa() {
   try {
     const rut = document.getElementById('emp-rut').value;
+    if (!rutValido(rut)) throw new Error(`El RUT ${rut} no es válido (dígito verificador incorrecto).`);
     const razon_social = document.getElementById('emp-razon').value;
     const clave_tributaria = document.getElementById('emp-clave').value;
     await api('/api/empresas', { method: 'POST', body: JSON.stringify({ rut, razon_social, clave_tributaria }) });
@@ -587,7 +654,7 @@ async function cargarDocumentos() {
   const { documents } = await api(`/api/documents?${qs}`);
   document.getElementById('documentos-tbody').innerHTML = documents.map((d) => `
     <tr>
-      <td>${d.fecha ? new Date(d.fecha).toLocaleDateString('es-CL') : '—'}</td>
+      <td>${d.fecha ? fmtFecha(d.fecha) : '—'}</td>
       <td>${d.origen}</td>
       <td>${d.tipo_doc || ''} ${d.folio || ''}</td>
       <td>${d.razon_social_contraparte || d.rut_contraparte || ''}</td>
@@ -644,7 +711,7 @@ async function cargarLibroMayor() {
       <table>
         <thead><tr><th>Fecha</th><th>Glosa</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
         <tbody>
-          ${c.movimientos.map((m) => `<tr><td>${m.fecha ? new Date(m.fecha).toLocaleDateString('es-CL') : '—'}</td><td>${m.glosa || ''}</td><td class="num">${m.debe ? fmt(m.debe) : ''}</td><td class="num">${m.haber ? fmt(m.haber) : ''}</td></tr>`).join('')}
+          ${c.movimientos.map((m) => `<tr><td>${m.fecha ? fmtFecha(m.fecha) : '—'}</td><td>${m.glosa || ''}</td><td class="num">${m.debe ? fmt(m.debe) : ''}</td><td class="num">${m.haber ? fmt(m.haber) : ''}</td></tr>`).join('')}
           <tr style="font-weight:700"><td colspan="2">Totales</td><td class="num">${fmt(c.total_debe)}</td><td class="num">${fmt(c.total_haber)}</td></tr>
         </tbody>
       </table>
@@ -676,21 +743,41 @@ async function cargarBalance() {
 
 // ================= ABASTECIMIENTO =================
 async function abRecargarTodo() {
-  const { bodegas } = await api('/api/abastecimiento/bodegas');
+  if (!currentEmpresaId) {
+    ['ab-productos-tbody'].forEach((id) => { document.getElementById(id).innerHTML = '<tr><td colspan="4" class="note">Selecciona una empresa activa arriba, en la barra lateral.</td></tr>'; });
+    ['ab-facturas-tbody','ab-ordenes-tbody','ab-kardex-tbody','ab-saldos-tbody','ab-alertas-tbody'].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
+    ['ab-kpi-valor','ab-kpi-compras','ab-kpi-produccion','ab-kpi-alertas'].forEach((id) => { document.getElementById(id).textContent = '—'; });
+    return;
+  }
+  const qs = `?empresa_id=${currentEmpresaId}`;
+  const { bodegas } = await api(`/api/abastecimiento/bodegas${qs}`);
   abBodegas = bodegas;
   const bodegaOpts = bodegas.map((b) => `<option value="${b.id}">${b.nombre}</option>`).join('');
   ['ab-fact-bodega', 'ab-op-bodega'].forEach((id) => { document.getElementById(id).innerHTML = bodegaOpts; });
 
-  const { products } = await api('/api/abastecimiento/products');
+  const { products } = await api(`/api/abastecimiento/products${qs}`);
   abProducts = products;
-  document.getElementById('ab-productos-tbody').innerHTML = products.map((p) => `<tr><td>${p.codigo}</td><td>${p.descripcion}</td><td>${p.origen}</td><td>${p.unidad_medida}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin productos.</td></tr>';
+  document.getElementById('ab-productos-tbody').innerHTML = products.map((p) => `<tr><td>${p.codigo}</td><td>${p.descripcion}</td><td>${p.origen}</td><td>${p.unidad_medida || 'un.'}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin productos.</td></tr>';
   const prodOpts = products.map((p) => `<option value="${p.id}">${p.codigo} · ${p.descripcion}</option>`).join('');
   ['ab-rec-producto', 'ab-kx-producto'].forEach((id) => { document.getElementById(id).innerHTML = prodOpts; });
   document.getElementById('ab-op-producto').innerHTML = products.filter((p) => p.origen === 'producido').map((p) => `<option value="${p.id}">${p.codigo} · ${p.descripcion}</option>`).join('');
 
-  abFacturaLineas = [{}]; abRenderFacturaLineas();
-  abRecetaLineas = [{}]; abRenderRecetaLineas();
-  abOrdenLineas = []; abRenderOrdenLineas();
+  // Sincroniza el valor por defecto de cada línea con el primer producto de
+  // la lista: antes, si el usuario dejaba el <select> en su opción por
+  // defecto (sin tocarlo porque ya mostraba lo que quería), el objeto JS
+  // nunca se actualizaba — esa línea quedaba sin product_id y se perdía al
+  // guardar (por eso una factura de 2 líneas podía guardar sólo la última:
+  // la primera, si coincidía con el default, nunca registraba su product_id).
+  if (!abFacturaLineas.length) abFacturaLineas = [{}];
+  if (!abRecetaLineas.length) abRecetaLineas = [{}];
+  if (products.length) {
+    abFacturaLineas.forEach((l) => { if (!l.product_id) l.product_id = products[0].id; });
+    const mp = products.find((p) => p.origen !== 'producido');
+    if (mp) abRecetaLineas.forEach((l) => { if (!l.materia_prima_id) l.materia_prima_id = mp.id; });
+  }
+  abRenderFacturaLineas();
+  abRenderRecetaLineas();
+  abRenderOrdenLineas();
 
   await abCargarPanel();
   await abCargarFacturas();
@@ -704,7 +791,7 @@ function materiaPrimaOptions(selected) {
 }
 
 async function abCargarPanel() {
-  const d = await api('/api/abastecimiento/dashboard');
+  const d = await api(`/api/abastecimiento/dashboard?empresa_id=${currentEmpresaId}`);
   document.getElementById('ab-kpi-valor').textContent = `$${fmt(d.valor_inventario)}`;
   document.getElementById('ab-kpi-compras').textContent = `$${fmt(d.compras_del_mes)}`;
   document.getElementById('ab-kpi-produccion').textContent = `${d.produccion_del_mes} un.`;
@@ -714,12 +801,14 @@ async function abCargarPanel() {
 
 async function abCrearProducto() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
     const body = {
+      empresa_id: currentEmpresaId,
       codigo: document.getElementById('ab-prod-codigo').value,
       descripcion: document.getElementById('ab-prod-desc').value,
       marca: document.getElementById('ab-prod-marca').value,
       categoria: document.getElementById('ab-prod-categoria').value,
-      unidad_medida: document.getElementById('ab-prod-unidad').value,
+      unidad_medida: document.getElementById('ab-prod-unidad').value || 'un.',
       origen: document.getElementById('ab-prod-origen').value,
       cuenta_existencia_codigo: document.getElementById('ab-prod-cuenta-exist').value,
       cuenta_costo_venta_codigo: document.getElementById('ab-prod-cuenta-costo').value,
@@ -727,15 +816,17 @@ async function abCrearProducto() {
     await api('/api/abastecimiento/products', { method: 'POST', body: JSON.stringify(body) });
     msg('ab-prod-msg', 'Producto guardado.', 'ok');
     ['ab-prod-codigo','ab-prod-desc','ab-prod-marca','ab-prod-categoria','ab-prod-cuenta-exist','ab-prod-cuenta-costo'].forEach((id) => document.getElementById(id).value = '');
+    document.getElementById('ab-prod-unidad').value = 'un.';
     await abRecargarTodo();
   } catch (e) { msg('ab-prod-msg', e.message, 'err'); }
 }
 
 async function abImportarCsv() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
     const file = document.getElementById('ab-import-file').files[0];
     if (!file) throw new Error('Selecciona un archivo CSV.');
-    const fd = new FormData(); fd.append('file', file);
+    const fd = new FormData(); fd.append('file', file); fd.append('empresa_id', currentEmpresaId);
     const res = await fetch('/api/abastecimiento/products/import-csv', { method: 'POST', body: fd });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
@@ -751,7 +842,7 @@ function abRenderRecetaLineas() {
       <div><label>Cantidad por unidad</label><input type="number" step="0.0001" value="${l.cantidad_por_unidad||''}" onchange="abRecetaLineas[${i}].cantidad_por_unidad=this.value"></div>
     </div>`).join('');
 }
-function abAgregarLineaReceta() { abRecetaLineas.push({}); abRenderRecetaLineas(); }
+function abAgregarLineaReceta() { const mp = abProducts.find((p) => p.origen !== 'producido'); abRecetaLineas.push(mp ? { materia_prima_id: mp.id } : {}); abRenderRecetaLineas(); }
 
 async function abGuardarReceta() {
   try {
@@ -771,32 +862,45 @@ function abRenderFacturaLineas() {
       <div><label>Costo unitario</label><input type="number" value="${l.costo_unitario||''}" onchange="abFacturaLineas[${i}].costo_unitario=this.value"></div>
     </div>`).join('');
 }
-function abAgregarLineaFactura() { abFacturaLineas.push({}); abRenderFacturaLineas(); }
+function abAgregarLineaFactura() { abFacturaLineas.push(abProducts.length ? { product_id: abProducts[0].id } : {}); abRenderFacturaLineas(); }
 
 async function abGuardarFactura() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
+    const rut = document.getElementById('ab-fact-rut').value;
+    const origenFactura = document.getElementById('ab-fact-origen').value;
+    // El RUT chileno sólo aplica a proveedores nacionales — uno importado
+    // suele traer un ID tributario extranjero, que no sigue este formato.
+    if (rut && origenFactura === 'nacional' && !rutValido(rut)) throw new Error(`El RUT ${rut} no es válido (dígito verificador incorrecto).`);
     const body = {
-      proveedor_rut: document.getElementById('ab-fact-rut').value,
+      empresa_id: currentEmpresaId,
+      proveedor_rut: rut,
       proveedor_nombre: document.getElementById('ab-fact-nombre').value,
       tipo_doc: document.getElementById('ab-fact-tipodoc').value,
       folio: document.getElementById('ab-fact-folio').value,
       fecha: document.getElementById('ab-fact-fecha').value,
       bodega_id: document.getElementById('ab-fact-bodega').value,
       origen: document.getElementById('ab-fact-origen').value,
-      lines: abFacturaLineas.filter((l) => l.product_id && l.cantidad && l.costo_unitario),
+      // Ya no exige costo_unitario para que una línea cuente — basta
+      // producto + cantidad; eso evitaba perder líneas por un campo que a
+      // veces se deja para el final.
+      lines: abFacturaLineas.filter((l) => l.product_id && l.cantidad),
     };
+    if (!body.lines.length) throw new Error('Agrega al menos una línea con producto y cantidad.');
     await api('/api/abastecimiento/purchase-invoices', { method: 'POST', body: JSON.stringify(body) });
     msg('ab-fact-msg', 'Factura guardada como borrador.', 'ok');
-    abFacturaLineas = [{}]; abRenderFacturaLineas();
+    ['ab-fact-rut','ab-fact-nombre','ab-fact-folio','ab-fact-fecha'].forEach((id) => document.getElementById(id).value = '');
+    abFacturaLineas = [abProducts.length ? { product_id: abProducts[0].id } : {}]; abRenderFacturaLineas();
     await abCargarFacturas();
+    await loadProveedores();
   } catch (e) { msg('ab-fact-msg', e.message, 'err'); }
 }
 
 async function abCargarFacturas() {
-  const { invoices } = await api('/api/abastecimiento/purchase-invoices');
+  const { invoices } = await api(`/api/abastecimiento/purchase-invoices?empresa_id=${currentEmpresaId}`);
   document.getElementById('ab-facturas-tbody').innerHTML = invoices.map((f) => `
     <tr>
-      <td>${new Date(f.fecha).toLocaleDateString('es-CL')}</td>
+      <td>${fmtFecha(f.fecha)}</td>
       <td>${f.proveedor_nombre}</td>
       <td>${f.tipo_doc} ${f.folio||''}</td>
       <td>${f.origen}</td>
@@ -815,6 +919,7 @@ async function abConfirmarFactura(id) {
 
 async function abPrellenarOrden() {
   const product_id = document.getElementById('ab-op-producto').value;
+  const bodega_id = document.getElementById('ab-op-bodega').value;
   const cantidad = Number(document.getElementById('ab-op-cantidad').value || 0);
   if (!product_id || !cantidad) return;
   const { recipe, lines } = await api(`/api/abastecimiento/recipes/${product_id}`);
@@ -822,6 +927,20 @@ async function abPrellenarOrden() {
   document.getElementById('ab-op-mo').value = Math.round(recipe.mano_obra_directa_unitaria * cantidad);
   abOrdenLineas = lines.map((l) => ({ materia_prima_id: l.materia_prima_id, cantidad: Number(l.cantidad_por_unidad) * cantidad, costo_unitario: '' }));
   abRenderOrdenLineas();
+  // El "costo unitario vigente" es sólo informativo (el servidor, al
+  // confirmar, siempre recalcula al costo promedio real en ese momento) —
+  // antes quedaba vacío porque nadie lo completaba, y como antes además se
+  // EXIGÍA para guardar la línea, la orden se guardaba sin materias primas
+  // y la producción no descontaba nada. Ahora se trae y se muestra solo.
+  if (bodega_id) {
+    for (const l of abOrdenLineas) {
+      try {
+        const costo = await api(`/api/abastecimiento/stock/costo-vigente?product_id=${l.materia_prima_id}&bodega_id=${bodega_id}`);
+        l.costo_unitario = costo.costo_unitario;
+      } catch (e) { /* no bloquea el prellenado si falla */ }
+    }
+    abRenderOrdenLineas();
+  }
 }
 
 function abRenderOrdenLineas() {
@@ -829,32 +948,43 @@ function abRenderOrdenLineas() {
     <div class="grid cols-3">
       <div><label>Materia prima</label><select onchange="abOrdenLineas[${i}].materia_prima_id=this.value">${materiaPrimaOptions(l.materia_prima_id)}</select></div>
       <div><label>Cantidad</label><input type="number" step="0.0001" value="${l.cantidad||''}" onchange="abOrdenLineas[${i}].cantidad=this.value"></div>
-      <div><label>Costo unitario vigente</label><input type="number" value="${l.costo_unitario||''}" onchange="abOrdenLineas[${i}].costo_unitario=this.value"></div>
-    </div>`).join('') || '<p class="note">Elige producto y cantidad para prellenar desde la receta.</p>';
+      <div><label>Costo unitario vigente (informativo)</label><input type="number" value="${l.costo_unitario||''}" readonly style="background:#f6f7f9"></div>
+    </div>`).join('') || '<p class="note">Elige producto, bodega y cantidad para prellenar desde la receta.</p>';
 }
 
 async function abGuardarOrden() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
+    // Ya no exige costo_unitario — es sólo informativo, el servidor recalcula
+    // el costo real al confirmar (ver abPrellenarOrden).
+    const lines = abOrdenLineas.filter((l) => l.materia_prima_id && l.cantidad);
+    if (!lines.length) throw new Error('No hay líneas de materia prima. Elige el producto terminado, la bodega y la cantidad para prellenarlas desde la receta.');
     const body = {
+      empresa_id: currentEmpresaId,
       product_id: document.getElementById('ab-op-producto').value,
       numero_orden: document.getElementById('ab-op-numero').value,
       fecha: document.getElementById('ab-op-fecha').value,
       bodega_id: document.getElementById('ab-op-bodega').value,
       cantidad: Number(document.getElementById('ab-op-cantidad').value),
       mano_obra_directa: Number(document.getElementById('ab-op-mo').value || 0),
-      lines: abOrdenLineas.filter((l) => l.materia_prima_id && l.cantidad && l.costo_unitario),
+      lines,
     };
     await api('/api/abastecimiento/production-orders', { method: 'POST', body: JSON.stringify(body) });
     msg('ab-op-msg', 'Orden guardada como borrador.', 'ok');
+    document.getElementById('ab-op-numero').value = '';
+    document.getElementById('ab-op-fecha').value = '';
+    document.getElementById('ab-op-cantidad').value = '';
+    document.getElementById('ab-op-mo').value = '';
+    abOrdenLineas = []; abRenderOrdenLineas();
     await abCargarOrdenes();
   } catch (e) { msg('ab-op-msg', e.message, 'err'); }
 }
 
 async function abCargarOrdenes() {
-  const { orders } = await api('/api/abastecimiento/production-orders');
+  const { orders } = await api(`/api/abastecimiento/production-orders?empresa_id=${currentEmpresaId}`);
   document.getElementById('ab-ordenes-tbody').innerHTML = orders.map((o) => `
     <tr>
-      <td>${new Date(o.fecha).toLocaleDateString('es-CL')}</td>
+      <td>${fmtFecha(o.fecha)}</td>
       <td>${o.numero_orden}</td>
       <td>${(abProducts.find((p) => p.id === o.product_id)||{}).codigo || o.product_id}</td>
       <td class="num">${fmt(o.cantidad)}</td>
@@ -878,7 +1008,7 @@ async function abCargarKardex() {
   const { movimientos } = await api(`/api/abastecimiento/reportes/kardex?product_id=${product_id}`);
   document.getElementById('ab-kardex-tbody').innerHTML = movimientos.map((m) => `
     <tr>
-      <td>${new Date(m.fecha).toLocaleDateString('es-CL')}</td>
+      <td>${fmtFecha(m.fecha)}</td>
       <td>${m.documento||''}</td>
       <td>${m.tipo}</td>
       <td class="num">${fmt(m.cantidad)}</td>
@@ -890,7 +1020,7 @@ async function abCargarKardex() {
 }
 
 async function abCargarSaldos() {
-  const { saldos } = await api('/api/abastecimiento/reportes/saldos');
+  const { saldos } = await api(`/api/abastecimiento/reportes/saldos?empresa_id=${currentEmpresaId}`);
   document.getElementById('ab-saldos-tbody').innerHTML = saldos.map((s) => `
     <tr><td>${s.codigo}</td><td>${s.descripcion}</td><td>${s.bodega}</td><td class="num">${fmt(s.saldo_cantidad)}</td><td class="num">${fmt(s.saldo_costo_unitario)}</td><td class="num">${fmt(s.saldo_total)}</td></tr>
   `).join('') || '<tr><td colspan="6" class="note">Sin stock registrado.</td></tr>';
@@ -898,13 +1028,18 @@ async function abCargarSaldos() {
 
 // ================= CLIENTES =================
 async function loadClientes() {
-  const { clientes } = await api('/api/clientes');
+  if (!currentEmpresaId) { document.getElementById('clientes-tbody').innerHTML = '<tr><td colspan="4" class="note">Selecciona una empresa activa arriba.</td></tr>'; return; }
+  const { clientes } = await api(`/api/clientes?empresa_id=${currentEmpresaId}`);
   document.getElementById('clientes-tbody').innerHTML = clientes.map((c) => `<tr><td>${c.rut}</td><td>${c.razon_social}</td><td>${c.email||''}</td><td>${c.telefono||''}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin clientes.</td></tr>';
 }
 async function crearCliente() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
+    const rut = document.getElementById('cli-rut').value;
+    if (!rutValido(rut)) throw new Error(`El RUT ${rut} no es válido (dígito verificador incorrecto).`);
     const body = {
-      rut: document.getElementById('cli-rut').value,
+      empresa_id: currentEmpresaId,
+      rut,
       razon_social: document.getElementById('cli-razon').value,
       email: document.getElementById('cli-email').value,
       telefono: document.getElementById('cli-telefono').value,
@@ -912,19 +1047,25 @@ async function crearCliente() {
     };
     await api('/api/clientes', { method: 'POST', body: JSON.stringify(body) });
     msg('cli-msg', 'Cliente guardado.', 'ok');
+    ['cli-rut','cli-razon','cli-email','cli-telefono','cli-direccion'].forEach((id) => document.getElementById(id).value = '');
     await loadClientes();
   } catch (e) { msg('cli-msg', e.message, 'err'); }
 }
 
 // ================= PROVEEDORES =================
 async function loadProveedores() {
-  const { proveedores } = await api('/api/proveedores');
+  if (!currentEmpresaId) { document.getElementById('proveedores-tbody').innerHTML = '<tr><td colspan="4" class="note">Selecciona una empresa activa arriba.</td></tr>'; return; }
+  const { proveedores } = await api(`/api/proveedores?empresa_id=${currentEmpresaId}`);
   document.getElementById('proveedores-tbody').innerHTML = proveedores.map((p) => `<tr><td>${p.rut}</td><td>${p.razon_social}</td><td>${p.email||''}</td><td>${p.condicion_pago||''}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin proveedores.</td></tr>';
 }
 async function crearProveedor() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
+    const rut = document.getElementById('prov-rut').value;
+    if (!rutValido(rut)) throw new Error(`El RUT ${rut} no es válido (dígito verificador incorrecto).`);
     const body = {
-      rut: document.getElementById('prov-rut').value,
+      empresa_id: currentEmpresaId,
+      rut,
       razon_social: document.getElementById('prov-razon').value,
       email: document.getElementById('prov-email').value,
       telefono: document.getElementById('prov-telefono').value,
@@ -932,19 +1073,31 @@ async function crearProveedor() {
     };
     await api('/api/proveedores', { method: 'POST', body: JSON.stringify(body) });
     msg('prov-msg', 'Proveedor guardado.', 'ok');
+    ['prov-rut','prov-razon','prov-email','prov-telefono','prov-condicion'].forEach((id) => document.getElementById(id).value = '');
     await loadProveedores();
   } catch (e) { msg('prov-msg', e.message, 'err'); }
 }
 
 // ================= TESORERÍA =================
 async function loadTesoreria() {
-  const { cuentas } = await api('/api/tesoreria/cuentas');
-  document.getElementById('tes-cuentas-tbody').innerHTML = cuentas.map((c) => `<tr><td>${c.nombre}</td><td>${c.tipo}</td><td>${c.banco||''}</td><td class="num">${fmt(c.saldo_actual)}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin cuentas.</td></tr>';
+  if (!currentEmpresaId) {
+    document.getElementById('tes-cuentas-tbody').innerHTML = '<tr><td colspan="4" class="note">Selecciona una empresa activa arriba.</td></tr>';
+    document.getElementById('tes-movimientos-tbody').innerHTML = '';
+    return;
+  }
+  const { cuentas } = await api(`/api/tesoreria/cuentas?empresa_id=${currentEmpresaId}`);
+  document.getElementById('tes-cuentas-tbody').innerHTML = cuentas.map((c) => `<tr><td>${c.nombre}</td><td>${c.tipo}</td><td>${c.banco||''}</td><td class="num" style="${Number(c.saldo_actual) < 0 ? 'color:var(--neg);font-weight:700' : ''}">${Number(c.saldo_actual) < 0 ? '⚠ ' : ''}${fmt(c.saldo_actual)}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin cuentas.</td></tr>';
   document.getElementById('tes-mov-cuenta').innerHTML = cuentas.map((c) => `<option value="${c.id}">${c.nombre}</option>`).join('');
+  const { movimientos } = await api(`/api/tesoreria/movimientos?empresa_id=${currentEmpresaId}`);
+  document.getElementById('tes-movimientos-tbody').innerHTML = movimientos.map((m) => `
+    <tr><td>${fmtFecha(m.fecha)}</td><td>${m.cuenta_nombre}</td><td>${m.tipo}</td><td class="num">${fmt(m.monto)}</td><td>${m.glosa||''}</td></tr>
+  `).join('') || '<tr><td colspan="5" class="note">Sin movimientos.</td></tr>';
 }
 async function tesCrearCuenta() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
     const body = {
+      empresa_id: currentEmpresaId,
       nombre: document.getElementById('tes-cta-nombre').value,
       tipo: document.getElementById('tes-cta-tipo').value,
       banco: document.getElementById('tes-cta-banco').value,
@@ -953,48 +1106,72 @@ async function tesCrearCuenta() {
     };
     await api('/api/tesoreria/cuentas', { method: 'POST', body: JSON.stringify(body) });
     msg('tes-cta-msg', 'Cuenta guardada.', 'ok');
+    ['tes-cta-nombre','tes-cta-banco','tes-cta-numero'].forEach((id) => document.getElementById(id).value = '');
+    document.getElementById('tes-cta-saldo').value = '0';
     await loadTesoreria();
   } catch (e) { msg('tes-cta-msg', e.message, 'err'); }
 }
 async function tesCrearMovimiento() {
   try {
+    const monto = Number(document.getElementById('tes-mov-monto').value);
+    const tipo = document.getElementById('tes-mov-tipo').value;
     const body = {
       cuenta_id: document.getElementById('tes-mov-cuenta').value,
       fecha: document.getElementById('tes-mov-fecha').value,
-      tipo: document.getElementById('tes-mov-tipo').value,
-      monto: Number(document.getElementById('tes-mov-monto').value),
+      tipo,
+      monto,
       glosa: document.getElementById('tes-mov-glosa').value,
     };
     await api('/api/tesoreria/movimientos', { method: 'POST', body: JSON.stringify(body) });
-    msg('tes-mov-msg', 'Movimiento guardado.', 'ok');
     await loadTesoreria();
+    const cuenta = (await api(`/api/tesoreria/cuentas?empresa_id=${currentEmpresaId}`)).cuentas.find((c) => String(c.id) === String(body.cuenta_id));
+    if (cuenta && Number(cuenta.saldo_actual) < 0) {
+      msg('tes-mov-msg', `Movimiento guardado. Atención: la cuenta "${cuenta.nombre}" quedó con saldo negativo ($${fmt(cuenta.saldo_actual)}).`, 'err');
+    } else {
+      msg('tes-mov-msg', 'Movimiento guardado.', 'ok');
+    }
+    document.getElementById('tes-mov-fecha').value = '';
+    document.getElementById('tes-mov-monto').value = '';
+    document.getElementById('tes-mov-glosa').value = '';
   } catch (e) { msg('tes-mov-msg', e.message, 'err'); }
 }
 
 // ================= REMUNERACIONES =================
 async function loadRemuneraciones() {
-  const { empleados } = await api('/api/remuneraciones/empleados');
+  if (!currentEmpresaId) {
+    document.getElementById('rem-empleados-tbody').innerHTML = '<tr><td colspan="4" class="note">Selecciona una empresa activa arriba.</td></tr>';
+    document.getElementById('rem-liquidaciones-tbody').innerHTML = '';
+    return;
+  }
+  const { empleados } = await api(`/api/remuneraciones/empleados?empresa_id=${currentEmpresaId}`);
   document.getElementById('rem-empleados-tbody').innerHTML = empleados.map((e) => `<tr><td>${e.rut}</td><td>${e.nombre}</td><td>${e.cargo||''}</td><td class="num">${fmt(e.sueldo_base)}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin empleados.</td></tr>';
   document.getElementById('rem-liq-empleado').innerHTML = empleados.map((e) => `<option value="${e.id}">${e.nombre} (${e.rut})</option>`).join('');
   await loadLiquidaciones();
 }
 async function loadLiquidaciones() {
-  const { liquidaciones } = await api('/api/remuneraciones/liquidaciones');
+  const { liquidaciones } = await api(`/api/remuneraciones/liquidaciones?empresa_id=${currentEmpresaId}`);
   document.getElementById('rem-liquidaciones-tbody').innerHTML = liquidaciones.map((l) => `
-    <tr><td>${l.periodo}</td><td>${l.nombre}</td><td class="num">${fmt(l.sueldo_base)}</td><td class="num">${fmt(l.descuento_prevision)}</td><td class="num">${fmt(l.descuento_salud)}</td><td class="num">${fmt(l.liquido_a_pago)}</td></tr>
-  `).join('') || '<tr><td colspan="6" class="note">Sin liquidaciones.</td></tr>';
+    <tr><td>${l.periodo}</td><td>${l.nombre}</td><td class="num">${fmt(l.sueldo_base)}</td><td class="num">${fmt(l.gratificacion)}</td><td class="num">${fmt(Number(l.descuento_prevision)+Number(l.comision_afp))}</td><td class="num">${fmt(l.descuento_salud)}</td><td class="num">${fmt(l.descuento_cesantia)}</td><td class="num">${fmt(l.impuesto_unico)}</td><td class="num">${fmt(l.liquido_a_pago)}</td></tr>
+  `).join('') || '<tr><td colspan="9" class="note">Sin liquidaciones.</td></tr>';
 }
 async function remCrearEmpleado() {
   try {
+    if (!currentEmpresaId) throw new Error('Selecciona una empresa activa primero.');
+    const rut = document.getElementById('rem-emp-rut').value;
+    if (!rutValido(rut)) throw new Error(`El RUT ${rut} no es válido (dígito verificador incorrecto).`);
     const body = {
-      rut: document.getElementById('rem-emp-rut').value,
+      empresa_id: currentEmpresaId,
+      rut,
       nombre: document.getElementById('rem-emp-nombre').value,
       cargo: document.getElementById('rem-emp-cargo').value,
       sueldo_base: Number(document.getElementById('rem-emp-sueldo').value || 0),
       fecha_ingreso: document.getElementById('rem-emp-fecha').value,
+      afp: document.getElementById('rem-emp-afp').value,
+      tipo_contrato: document.getElementById('rem-emp-contrato').value,
     };
     await api('/api/remuneraciones/empleados', { method: 'POST', body: JSON.stringify(body) });
     msg('rem-emp-msg', 'Empleado guardado.', 'ok');
+    ['rem-emp-rut','rem-emp-nombre','rem-emp-cargo','rem-emp-sueldo','rem-emp-fecha'].forEach((id) => document.getElementById(id).value = '');
     await loadRemuneraciones();
   } catch (e) { msg('rem-emp-msg', e.message, 'err'); }
 }
@@ -1006,6 +1183,7 @@ async function remGenerarLiquidacion() {
     };
     await api('/api/remuneraciones/liquidaciones', { method: 'POST', body: JSON.stringify(body) });
     msg('rem-liq-msg', 'Liquidación generada.', 'ok');
+    document.getElementById('rem-liq-periodo').value = '';
     await loadLiquidaciones();
   } catch (e) { msg('rem-liq-msg', e.message, 'err'); }
 }

@@ -7,6 +7,12 @@
 // compra mueve el inventario (schema abastecimiento) Y genera el asiento
 // contable (schema contabilidad) dentro de UNA sola transacción de Postgres
 // — si una parte falla, no queda ninguna mitad aplicada.
+//
+// Multiempresa: Tributa Gestión lleva varias empresas a la vez, así que
+// bodegas, productos, facturas de compra y órdenes de producción quedan
+// aislados por empresa_id (igual que Contabilidad). El kardex (stock_movements)
+// y las líneas de factura/orden heredan el aislamiento vía su producto/factura/
+// orden — no necesitan su propia columna.
 
 const express = require('express');
 const multer = require('multer');
@@ -21,12 +27,12 @@ async function initSchema() {
   await db.query(`
     CREATE TABLE IF NOT EXISTS ${S}.bodegas (
       id SERIAL PRIMARY KEY,
-      nombre TEXT UNIQUE NOT NULL
+      nombre TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS ${S}.products (
       id SERIAL PRIMARY KEY,
-      codigo TEXT UNIQUE NOT NULL,
+      codigo TEXT NOT NULL,
       descripcion TEXT NOT NULL,
       marca TEXT,
       categoria TEXT,
@@ -84,7 +90,7 @@ async function initSchema() {
     CREATE TABLE IF NOT EXISTS ${S}.production_orders (
       id SERIAL PRIMARY KEY,
       product_id INTEGER NOT NULL REFERENCES ${S}.products(id),
-      numero_orden TEXT UNIQUE NOT NULL,
+      numero_orden TEXT NOT NULL,
       fecha DATE NOT NULL,
       bodega_id INTEGER NOT NULL REFERENCES ${S}.bodegas(id),
       cantidad NUMERIC(18,4) NOT NULL,
@@ -119,13 +125,41 @@ async function initSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS idx_mov_product_bodega ON ${S}.stock_movements(product_id, bodega_id, id);
+  `);
 
-    INSERT INTO ${S}.bodegas (nombre) VALUES ('Bodega Central') ON CONFLICT DO NOTHING;
+  // --- Migración: aísla por empresa (ver nota de arriba). Se agrega como
+  // ALTER porque las tablas ya pudieron existir de una versión anterior sin
+  // esta columna (CREATE TABLE IF NOT EXISTS no las habría tocado).
+  await db.query(`
+    ALTER TABLE ${S}.bodegas ADD COLUMN IF NOT EXISTS empresa_id INTEGER REFERENCES contabilidad.empresas(id) ON DELETE CASCADE;
+    ALTER TABLE ${S}.products ADD COLUMN IF NOT EXISTS empresa_id INTEGER REFERENCES contabilidad.empresas(id) ON DELETE CASCADE;
+    ALTER TABLE ${S}.purchase_invoices ADD COLUMN IF NOT EXISTS empresa_id INTEGER REFERENCES contabilidad.empresas(id) ON DELETE CASCADE;
+    ALTER TABLE ${S}.production_orders ADD COLUMN IF NOT EXISTS empresa_id INTEGER REFERENCES contabilidad.empresas(id) ON DELETE CASCADE;
+  `);
+  // El código/folio/número de orden dejan de ser únicos globalmente y pasan a
+  // serlo por empresa (dos empresas distintas perfectamente pueden tener,
+  // cada una, un producto "001" o una orden "OP-1").
+  await db.query(`DROP INDEX IF EXISTS ${S}.products_codigo_key`).catch(() => {});
+  await db.query(`
+    ALTER TABLE ${S}.products DROP CONSTRAINT IF EXISTS products_codigo_key;
+    ALTER TABLE ${S}.production_orders DROP CONSTRAINT IF EXISTS production_orders_numero_orden_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_products_empresa_codigo ON ${S}.products(empresa_id, codigo);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_bodegas_empresa_nombre ON ${S}.bodegas(empresa_id, nombre);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_empresa_numero ON ${S}.production_orders(empresa_id, numero_orden);
   `);
 }
 
 function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
 function round4(n) { return Math.round((Number(n) + Number.EPSILON) * 10000) / 10000; }
+
+function requireEmpresaId(req, res, fromQuery) {
+  const empresa_id = fromQuery ? req.query.empresa_id : (req.body || {}).empresa_id;
+  if (!empresa_id) {
+    res.status(400).json({ error: 'Falta empresa_id. Selecciona una empresa primero.' });
+    return null;
+  }
+  return empresa_id;
+}
 
 async function saldoActual(client, productId, bodegaId) {
   const { rows } = await client.query(
@@ -136,65 +170,48 @@ async function saldoActual(client, productId, bodegaId) {
   return rows[0] || { saldo_cantidad: 0, saldo_costo_unitario: 0, saldo_total: 0 };
 }
 
-async function registrarEntrada(client, { productId, bodegaId, fecha, documento, cantidad, costoUnitario }) {
-  const prev = await saldoActual(client, productId, bodegaId);
-  const costoTotal = round2(cantidad * costoUnitario);
-  const nuevaCantidad = round4(Number(prev.saldo_cantidad) + Number(cantidad));
-  const nuevoTotal = round2(Number(prev.saldo_total) + costoTotal);
-  const nuevoCostoUnitario = nuevaCantidad > 0 ? round4(nuevoTotal / nuevaCantidad) : 0;
-  await client.query(
-    `INSERT INTO ${S}.stock_movements
-     (product_id, bodega_id, fecha, tipo, documento, cantidad, costo_unitario, costo_total, saldo_cantidad, saldo_costo_unitario, saldo_total)
-     VALUES ($1,$2,$3,'entrada',$4,$5,$6,$7,$8,$9,$10)`,
-    [productId, bodegaId, fecha, documento, cantidad, costoUnitario, costoTotal, nuevaCantidad, nuevoCostoUnitario, nuevoTotal]
-  );
-  return { costoUnitario, costoTotal };
-}
-
-async function registrarSalida(client, { productId, bodegaId, fecha, documento, cantidad }) {
-  const prev = await saldoActual(client, productId, bodegaId);
-  const costoUnitario = Number(prev.saldo_costo_unitario); // sale al costo promedio vigente (PMP)
-  const costoTotal = round2(cantidad * costoUnitario);
-  const nuevaCantidad = round4(Number(prev.saldo_cantidad) - Number(cantidad));
-  const nuevoTotal = round2(Number(prev.saldo_total) - costoTotal);
-  await client.query(
-    `INSERT INTO ${S}.stock_movements
-     (product_id, bodega_id, fecha, tipo, documento, cantidad, costo_unitario, costo_total, saldo_cantidad, saldo_costo_unitario, saldo_total)
-     VALUES ($1,$2,$3,'salida',$4,$5,$6,$7,$8,$9,$10)`,
-    [productId, bodegaId, fecha, documento, cantidad, costoUnitario, costoTotal, nuevaCantidad, costoUnitario, nuevoTotal]
-  );
-  return { costoUnitario, costoTotal };
-}
-
 function router() {
   const r = express.Router();
 
   // ---- Bodegas ----
   r.get('/bodegas', async (req, res) => {
-    const { rows } = await db.query(`SELECT * FROM ${S}.bodegas ORDER BY nombre`);
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
+    const { rows } = await db.query(`SELECT * FROM ${S}.bodegas WHERE empresa_id = $1 ORDER BY nombre`, [empresa_id]);
     res.json({ bodegas: rows });
   });
   r.post('/bodegas', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, false);
+    if (!empresa_id) return;
     const { nombre } = req.body || {};
     if (!nombre) return res.status(400).json({ error: 'Falta nombre.' });
-    const { rows } = await db.query(`INSERT INTO ${S}.bodegas (nombre) VALUES ($1) RETURNING *`, [nombre]);
-    res.status(201).json({ bodega: rows[0] });
+    try {
+      const { rows } = await db.query(`INSERT INTO ${S}.bodegas (empresa_id, nombre) VALUES ($1,$2) RETURNING *`, [empresa_id, nombre]);
+      res.status(201).json({ bodega: rows[0] });
+    } catch (err) {
+      if (err.code === '23505') return res.status(409).json({ error: 'Ya existe una bodega con ese nombre.' });
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // ---- Productos ----
   r.get('/products', async (req, res) => {
-    const { rows } = await db.query(`SELECT * FROM ${S}.products ORDER BY codigo`);
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
+    const { rows } = await db.query(`SELECT * FROM ${S}.products WHERE empresa_id = $1 ORDER BY codigo`, [empresa_id]);
     res.json({ products: rows });
   });
 
   r.post('/products', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, false);
+    if (!empresa_id) return;
     try {
       const { codigo, descripcion, marca, categoria, unidad_medida, origen, cuenta_existencia_codigo, cuenta_costo_venta_codigo, stock_minimo } = req.body || {};
       if (!codigo || !descripcion || !origen) return res.status(400).json({ error: 'Falta codigo, descripcion u origen.' });
       const { rows } = await db.query(
-        `INSERT INTO ${S}.products (codigo, descripcion, marca, categoria, unidad_medida, origen, cuenta_existencia_codigo, cuenta_costo_venta_codigo)
-         VALUES ($1,$2,$3,$4,COALESCE($5,'un.'),$6,$7,$8) RETURNING *`,
-        [codigo, descripcion, marca || null, categoria || null, unidad_medida, origen, cuenta_existencia_codigo || null, cuenta_costo_venta_codigo || null]
+        `INSERT INTO ${S}.products (empresa_id, codigo, descripcion, marca, categoria, unidad_medida, origen, cuenta_existencia_codigo, cuenta_costo_venta_codigo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        [empresa_id, codigo, descripcion, marca || null, categoria || null, (unidad_medida && String(unidad_medida).trim()) || 'un.', origen, cuenta_existencia_codigo || null, cuenta_costo_venta_codigo || null]
       );
       const product = rows[0];
       if (Array.isArray(stock_minimo)) {
@@ -214,24 +231,33 @@ function router() {
   });
 
   r.post('/products/import-csv', upload.single('file'), async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, false);
+    if (!empresa_id) return;
     try {
       if (!req.file) return res.status(400).json({ error: 'Falta el archivo CSV.' });
       const text = req.file.buffer.toString('utf8').replace(/^﻿/, '');
-      const rows = parse(text, { columns: (h) => h.map((x) => String(x).trim().toLowerCase()), skip_empty_lines: true, trim: true, delimiter: [',', ';'], relax_column_count: true });
+      // Normaliza encabezados: minúsculas, sin tildes, espacios colapsados a
+      // "_" — así "Unidad de Medida" calza con la clave unidad_medida aunque
+      // el CSV traiga espacios en vez de guiones bajos.
+      const rows = parse(text, {
+        columns: (h) => h.map((x) => String(x).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '_')),
+        skip_empty_lines: true, trim: true, delimiter: [',', ';'], relax_column_count: true,
+      });
       let insertados = 0; const errores = [];
       for (const row of rows) {
         const codigo = row.codigo || row['código'];
         const descripcion = row.descripcion || row['descripción'];
         const origen = (row.origen || '').toLowerCase();
+        const unidad = (row.unidad_medida || row.unidad || '').trim() || 'un.';
         if (!codigo || !descripcion || !['nacional', 'importado', 'producido'].includes(origen)) {
           errores.push({ codigo, motivo: 'Falta código/descripción, u origen inválido (debe ser nacional, importado o producido).' });
           continue;
         }
         try {
           await db.query(
-            `INSERT INTO ${S}.products (codigo, descripcion, marca, categoria, unidad_medida, origen)
-             VALUES ($1,$2,$3,$4,COALESCE($5,'un.'),$6)`,
-            [codigo, descripcion, row.marca || null, row.categoria || null, row.unidad_medida, origen]
+            `INSERT INTO ${S}.products (empresa_id, codigo, descripcion, marca, categoria, unidad_medida, origen)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [empresa_id, codigo, descripcion, row.marca || null, row.categoria || null, unidad, origen]
           );
           insertados++;
         } catch (e) {
@@ -280,22 +306,35 @@ function router() {
     }
   });
 
+  // ---- Costo vigente (para prellenar el "costo unitario vigente" informativo
+  // de una línea de orden de producción, antes de confirmarla) ----
+  r.get('/stock/costo-vigente', async (req, res) => {
+    const { product_id, bodega_id } = req.query;
+    if (!product_id || !bodega_id) return res.status(400).json({ error: 'Falta product_id o bodega_id.' });
+    const saldo = await saldoActual(db, product_id, bodega_id);
+    res.json({ costo_unitario: Number(saldo.saldo_costo_unitario), saldo_cantidad: Number(saldo.saldo_cantidad) });
+  });
+
   // ---- Facturas de compra ----
   r.get('/purchase-invoices', async (req, res) => {
-    const { rows } = await db.query(`SELECT * FROM ${S}.purchase_invoices ORDER BY fecha DESC, id DESC`);
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
+    const { rows } = await db.query(`SELECT * FROM ${S}.purchase_invoices WHERE empresa_id = $1 ORDER BY fecha DESC, id DESC`, [empresa_id]);
     res.json({ invoices: rows });
   });
 
   r.post('/purchase-invoices', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, false);
+    if (!empresa_id) return;
     try {
       const { proveedor_rut, proveedor_nombre, tipo_doc, folio, fecha, bodega_id, origen, lines } = req.body || {};
       if (!proveedor_nombre || !fecha || !bodega_id || !Array.isArray(lines) || lines.length === 0) {
         return res.status(400).json({ error: 'Falta proveedor_nombre, fecha, bodega_id o lines.' });
       }
       const { rows } = await db.query(
-        `INSERT INTO ${S}.purchase_invoices (proveedor_rut, proveedor_nombre, tipo_doc, folio, fecha, bodega_id, origen)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-        [proveedor_rut || null, proveedor_nombre, tipo_doc || 'Factura electrónica', folio || null, fecha, bodega_id, origen || 'nacional']
+        `INSERT INTO ${S}.purchase_invoices (empresa_id, proveedor_rut, proveedor_nombre, tipo_doc, folio, fecha, bodega_id, origen)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [empresa_id, proveedor_rut || null, proveedor_nombre, tipo_doc || 'Factura electrónica', folio || null, fecha, bodega_id, origen || 'nacional']
       );
       const invoice = rows[0];
       for (const l of lines) {
@@ -305,6 +344,18 @@ function router() {
            VALUES ($1,$2,$3,$4,$5,$6)`,
           [invoice.id, l.product_id, l.cantidad, l.costo_unitario, costoTotal, l.componentes_costo || null]
         );
+      }
+      // Crea o vincula automáticamente al proveedor en el módulo Proveedores
+      // (por RUT, dentro de la misma empresa) — antes la factura guardaba el
+      // RUT/nombre como texto suelto y el proveedor nunca aparecía en su
+      // propio módulo.
+      if (proveedor_rut) {
+        await db.query(
+          `INSERT INTO proveedores.proveedores (empresa_id, rut, razon_social)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (empresa_id, rut) DO NOTHING`,
+          [empresa_id, proveedor_rut, proveedor_nombre]
+        ).catch(() => { /* si el schema de proveedores aún no existe, no bloquea la factura */ });
       }
       res.status(201).json({ invoice });
     } catch (err) {
@@ -349,19 +400,16 @@ function router() {
         `SELECT codigo, id FROM contabilidad.accounts WHERE codigo IN ('1-140','2-100')`
       );
       const existencias = acc.find((a) => a.codigo === '1-140');
-      const proveedores = acc.find((a) => a.codigo === '2-100');
-      if (existencias && proveedores && totalFactura > 0) {
-        const { rows: entryRows } = await client.query(
-          `INSERT INTO contabilidad.journal_entries (empresa_id, fecha, glosa, periodo)
-           SELECT id, $1::date, $2, to_char($1::date,'YYYY-MM') FROM contabilidad.empresas ORDER BY id LIMIT 1
-           RETURNING id`,
-          [invoice.fecha, `Compra inventario — ${documento}`]
-        );
-        // Nota: si todavía no existe ninguna empresa en Contabilidad, se omite
-        // el asiento (no hay a qué empresa asociarlo) pero el inventario sí
-        // queda movido — el módulo de Abastecimiento no depende de que exista
-        // Contabilidad configurada para poder operar.
-        if (entryRows[0]) {
+      const proveedoresCta = acc.find((a) => a.codigo === '2-100');
+      if (existencias && proveedoresCta && totalFactura > 0 && invoice.empresa_id) {
+        const { rows: empresaRows } = await client.query(`SELECT id FROM contabilidad.empresas WHERE id = $1`, [invoice.empresa_id]);
+        if (empresaRows[0]) {
+          const { rows: entryRows } = await client.query(
+            `INSERT INTO contabilidad.journal_entries (empresa_id, fecha, glosa, periodo)
+             VALUES ($1, $2::date, $3, to_char($2::date,'YYYY-MM'))
+             RETURNING id`,
+            [invoice.empresa_id, invoice.fecha, `Compra inventario — ${documento}`]
+          );
           const entryId = entryRows[0].id;
           await client.query(
             `INSERT INTO contabilidad.journal_lines (journal_entry_id, account_id, debe, haber) VALUES ($1,$2,$3,0)`,
@@ -369,9 +417,14 @@ function router() {
           );
           await client.query(
             `INSERT INTO contabilidad.journal_lines (journal_entry_id, account_id, debe, haber) VALUES ($1,$2,0,$3)`,
-            [entryId, proveedores.id, totalFactura]
+            [entryId, proveedoresCta.id, totalFactura]
           );
         }
+        // Nota: si la empresa de esta factura no existe en Contabilidad
+        // (todavía no se configuró), se omite el asiento — no hay a qué
+        // empresa asociarlo — pero el inventario sí queda movido: el módulo
+        // de Abastecimiento no depende de que Contabilidad esté configurada
+        // para poder operar.
       }
 
       await client.query(`UPDATE ${S}.purchase_invoices SET estado = 'confirmada' WHERE id = $1`, [invoice.id]);
@@ -387,27 +440,31 @@ function router() {
 
   // ---- Órdenes de producción ----
   r.get('/production-orders', async (req, res) => {
-    const { rows } = await db.query(`SELECT * FROM ${S}.production_orders ORDER BY fecha DESC, id DESC`);
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
+    const { rows } = await db.query(`SELECT * FROM ${S}.production_orders WHERE empresa_id = $1 ORDER BY fecha DESC, id DESC`, [empresa_id]);
     res.json({ orders: rows });
   });
 
   r.post('/production-orders', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, false);
+    if (!empresa_id) return;
     try {
       const { product_id, numero_orden, fecha, bodega_id, cantidad, mano_obra_directa, lines } = req.body || {};
-      if (!product_id || !numero_orden || !fecha || !bodega_id || !cantidad || !Array.isArray(lines)) {
-        return res.status(400).json({ error: 'Faltan datos de la orden.' });
+      if (!product_id || !numero_orden || !fecha || !bodega_id || !cantidad || !Array.isArray(lines) || lines.length === 0) {
+        return res.status(400).json({ error: 'Faltan datos de la orden (incluida al menos una línea de materia prima).' });
       }
       const { rows } = await db.query(
-        `INSERT INTO ${S}.production_orders (product_id, numero_orden, fecha, bodega_id, cantidad, mano_obra_directa)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [product_id, numero_orden, fecha, bodega_id, cantidad, mano_obra_directa || 0]
+        `INSERT INTO ${S}.production_orders (empresa_id, product_id, numero_orden, fecha, bodega_id, cantidad, mano_obra_directa)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [empresa_id, product_id, numero_orden, fecha, bodega_id, cantidad, mano_obra_directa || 0]
       );
       const order = rows[0];
       for (const l of lines) {
-        const costoTotal = round2(l.cantidad * l.costo_unitario);
+        const costoTotal = round2(l.cantidad * (l.costo_unitario || 0));
         await db.query(
           `INSERT INTO ${S}.production_order_lines (order_id, materia_prima_id, cantidad, costo_unitario, costo_total) VALUES ($1,$2,$3,$4,$5)`,
-          [order.id, l.materia_prima_id, l.cantidad, l.costo_unitario, costoTotal]
+          [order.id, l.materia_prima_id, l.cantidad, l.costo_unitario || 0, costoTotal]
         );
       }
       res.status(201).json({ order });
@@ -427,10 +484,15 @@ function router() {
       if (order.estado === 'confirmada') throw Object.assign(new Error('Esta orden ya fue confirmada.'), { status: 409 });
 
       const { rows: lines } = await client.query(`SELECT * FROM ${S}.production_order_lines WHERE order_id = $1`, [order.id]);
+      if (lines.length === 0) throw Object.assign(new Error('Esta orden no tiene líneas de materia prima — no hay nada que descontar.'), { status: 400 });
       const documento = `Orden ${order.numero_orden}`;
       let subtotalMateriaPrima = 0;
       for (const line of lines) {
         const prev = await saldoActual(client, line.materia_prima_id, order.bodega_id);
+        if (Number(prev.saldo_cantidad) < Number(line.cantidad)) {
+          const { rows: pRows } = await client.query(`SELECT codigo FROM ${S}.products WHERE id = $1`, [line.materia_prima_id]);
+          throw Object.assign(new Error(`Stock insuficiente de ${pRows[0] ? pRows[0].codigo : 'materia prima'}: hay ${prev.saldo_cantidad}, se necesitan ${line.cantidad}.`), { status: 409 });
+        }
         const costoUnitarioSalida = Number(prev.saldo_costo_unitario);
         const costoTotalSalida = round2(line.cantidad * costoUnitarioSalida);
         const nuevaCantidad = round4(Number(prev.saldo_cantidad) - Number(line.cantidad));
@@ -486,6 +548,8 @@ function router() {
   });
 
   r.get('/reportes/saldos', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
     const { rows } = await db.query(`
       SELECT DISTINCT ON (sm.product_id, sm.bodega_id)
         sm.product_id, sm.bodega_id, p.codigo, p.descripcion, p.origen, b.nombre AS bodega,
@@ -493,26 +557,33 @@ function router() {
       FROM ${S}.stock_movements sm
       JOIN ${S}.products p ON p.id = sm.product_id
       JOIN ${S}.bodegas b ON b.id = sm.bodega_id
+      WHERE p.empresa_id = $1
       ORDER BY sm.product_id, sm.bodega_id, sm.id DESC
-    `);
+    `, [empresa_id]);
     res.json({ saldos: rows });
   });
 
   r.get('/dashboard', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
     const { rows: saldos } = await db.query(`
-      SELECT DISTINCT ON (product_id, bodega_id) product_id, bodega_id, saldo_cantidad, saldo_total
-      FROM ${S}.stock_movements ORDER BY product_id, bodega_id, id DESC
-    `);
+      SELECT DISTINCT ON (sm.product_id, sm.bodega_id) sm.product_id, sm.bodega_id, sm.saldo_cantidad, sm.saldo_total
+      FROM ${S}.stock_movements sm JOIN ${S}.products p ON p.id = sm.product_id
+      WHERE p.empresa_id = $1
+      ORDER BY sm.product_id, sm.bodega_id, sm.id DESC
+    `, [empresa_id]);
     const valorInventario = round2(saldos.reduce((a, s) => a + Number(s.saldo_total), 0));
 
     const { rows: comprasMes } = await db.query(
       `SELECT COALESCE(SUM(pil.costo_total),0) AS total FROM ${S}.purchase_invoice_lines pil
        JOIN ${S}.purchase_invoices pi ON pi.id = pil.invoice_id
-       WHERE pi.estado = 'confirmada' AND date_trunc('month', pi.fecha) = date_trunc('month', CURRENT_DATE)`
+       WHERE pi.empresa_id = $1 AND pi.estado = 'confirmada' AND date_trunc('month', pi.fecha::date) = date_trunc('month', CURRENT_DATE)`,
+      [empresa_id]
     );
     const { rows: produccionMes } = await db.query(
       `SELECT COALESCE(SUM(cantidad),0) AS total FROM ${S}.production_orders
-       WHERE estado = 'confirmada' AND date_trunc('month', fecha) = date_trunc('month', CURRENT_DATE)`
+       WHERE empresa_id = $1 AND estado = 'confirmada' AND date_trunc('month', fecha::date) = date_trunc('month', CURRENT_DATE)`,
+      [empresa_id]
     );
 
     const alertas = [];
@@ -520,7 +591,8 @@ function router() {
       SELECT psm.*, p.codigo, p.descripcion, b.nombre AS bodega FROM ${S}.product_stock_minimo psm
       JOIN ${S}.products p ON p.id = psm.product_id
       JOIN ${S}.bodegas b ON b.id = psm.bodega_id
-    `);
+      WHERE p.empresa_id = $1
+    `, [empresa_id]);
     for (const m of minimos) {
       const actual = saldos.find((s) => s.product_id === m.product_id && s.bodega_id === m.bodega_id);
       const cantidadActual = actual ? Number(actual.saldo_cantidad) : 0;

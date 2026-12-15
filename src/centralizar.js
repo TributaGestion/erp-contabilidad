@@ -10,9 +10,17 @@
 //              Haber cuenta clasificada (ingreso) por monto_neto
 //              Haber IVA Débito Fiscal por monto_iva
 //
-//  honorario:  Debe  cuenta clasificada (gasto, ej. Honorarios) por monto_neto (líquido)
-//              Debe  Retenciones por Recuperar (Honorarios) por (monto_total - monto_neto)
-//              Haber Proveedores por Pagar (o Caja/Banco si se decide pagar directo) por monto_total
+//  honorario:  Debe  cuenta clasificada (gasto, ej. Honorarios) por monto_total (bruto)
+//              Haber Retención Honorarios por Pagar (2-130) por (monto_total - monto_neto)
+//              Haber Proveedores por Pagar (líquido a pagar al prestador) por monto_neto
+//
+//              (La boleta de honorarios acá es SIEMPRE una que la empresa
+//              RECIBE de un prestador externo: el gasto se reconoce por el
+//              bruto, y lo que se retiene queda como un pasivo — una
+//              retención que la empresa debe enterar en arcas fiscales —, no
+//              como un activo "por recuperar". Esa cuenta de activo sólo
+//              aplicaría si la propia empresa emitiera boletas de honorarios,
+//              caso que este módulo no contempla todavía.)
 
 const db = require('./db');
 
@@ -31,7 +39,7 @@ async function construirLineas(docRow) {
   const ivaDF = await getAccountIdByCodigo('2-110');
   const proveedores = await getAccountIdByCodigo('2-100');
   const clientes = await getAccountIdByCodigo('1-120');
-  const retHonorarios = await getAccountIdByCodigo('1-160');
+  const retHonorariosPorPagar = await getAccountIdByCodigo('2-130');
 
   const neto = round2(docRow.monto_neto);
   const iva = round2(docRow.monto_iva);
@@ -48,9 +56,9 @@ async function construirLineas(docRow) {
     if (iva > 0) lines.push({ account_id: ivaDF, debe: 0, haber: iva });
   } else if (docRow.origen === 'honorario') {
     const retencion = round2(total - neto);
-    lines.push({ account_id: docRow.cuenta_id, debe: neto, haber: 0 });
-    if (retencion > 0) lines.push({ account_id: retHonorarios, debe: retencion, haber: 0 });
-    lines.push({ account_id: proveedores, debe: 0, haber: total });
+    lines.push({ account_id: docRow.cuenta_id, debe: total, haber: 0 }); // gasto por el bruto
+    if (retencion > 0) lines.push({ account_id: retHonorariosPorPagar, debe: 0, haber: retencion }); // pasivo: retención a enterar al Fisco
+    if (neto > 0) lines.push({ account_id: proveedores, debe: 0, haber: neto }); // líquido a pagar al prestador
   } else {
     throw new Error(`Origen de documento desconocido: ${docRow.origen}`);
   }

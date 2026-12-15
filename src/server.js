@@ -11,6 +11,7 @@ const siiProvider = require('./siiProvider');
 const siiParser = require('./siiParser');
 const centralizar = require('./centralizar');
 const auth = require('./auth');
+const { esRutValido } = require('./rut');
 const abastecimiento = require('./modules/abastecimiento');
 const clientes = require('./modules/clientes');
 const proveedores = require('./modules/proveedores');
@@ -83,6 +84,15 @@ app.post('/api/auth/bootstrap', async (req, res) => {
 // A partir de aquí, todo requiere sesión iniciada.
 app.use('/api', auth.requireAuth);
 
+// Ningún GET de la API se cachea — ni en el navegador ni en un proxy/CDN
+// intermedio (Railway). Sin esto, justo como pasó con /api/auth/me (ver
+// fix de "trust proxy" más arriba), un guardado exitoso puede no reflejarse
+// de inmediato en la lista hasta que algo más fuerce una recarga.
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET') res.set('Cache-Control', 'no-store');
+  next();
+});
+
 // ---------- Otros módulos del ERP (cada uno en su propio schema) ----------
 app.use('/api/abastecimiento', abastecimiento.router());
 app.use('/api/clientes', clientes.router());
@@ -100,6 +110,7 @@ app.post('/api/empresas', async (req, res) => {
   try {
     const { rut, razon_social, clave_tributaria } = req.body || {};
     if (!rut || !razon_social) return res.status(400).json({ error: 'Falta rut o razon_social.' });
+    if (!esRutValido(rut)) return res.status(400).json({ error: `El RUT ${rut} no es válido (el dígito verificador no corresponde).` });
     const cifrada = clave_tributaria ? crypto.encrypt(clave_tributaria) : null;
     const { rows } = await db.query(
       `INSERT INTO ${db.SCHEMA}.empresas (rut, razon_social, clave_tributaria_cifrada) VALUES ($1,$2,$3) RETURNING id, rut, razon_social`,
