@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Tributa Gestión — Contabilidad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --brand:#0E2A47; --brand-soft:#e8edf3;
+    --accent:#15803D; --accent-soft:#DCFCE7;
+    --warn:#92400E; --warn-soft:#FEF3C7;
+    --neg:#b23a3a; --neg-soft:#f8e2e2;
+    --bg:#F5F7FA; --surface:#fff; --fg:#1b2430; --muted:#475569; --line:#dde1e6;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:'Inter',system-ui,sans-serif;}
+  h1,h2,h3{font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;margin:0;}
+  .topbar{background:var(--brand);color:#fff;padding:.9rem 1.5rem;display:flex;align-items:center;justify-content:space-between;}
+  .topbar b{font-weight:800;}
+  .topbar .who{font-size:.85rem;color:#c7d2e0;display:flex;align-items:center;gap:.8rem;}
+  .topbar button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:6px;padding:.3rem .7rem;font-size:.8rem;cursor:pointer;}
+  main{max-width:1100px;margin:0 auto;padding:1.4rem;}
+  .tabs{display:flex;gap:.3rem;border-bottom:1px solid var(--line);margin-bottom:1.2rem;flex-wrap:wrap;}
+  .tabs button{background:none;border:none;padding:.6rem 1rem;font-size:.88rem;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-weight:600;}
+  .tabs button.active{color:var(--brand);border-bottom-color:var(--accent);}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1.2rem 1.4rem;margin-bottom:1rem;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem;margin-bottom:.8rem;}
+  label{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.02em;display:block;margin-bottom:.3rem;}
+  input,select{width:100%;padding:.55rem .65rem;border:1px solid var(--line);border-radius:7px;font-size:.9rem;font-family:inherit;}
+  button.btn{background:var(--accent);color:#fff;border:none;border-radius:7px;padding:.6rem 1.1rem;font-weight:600;font-size:.88rem;cursor:pointer;}
+  button.btn:disabled{opacity:.5;cursor:not-allowed;}
+  button.ghost{background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:.6rem 1rem;font-size:.85rem;cursor:pointer;}
+  table{border-collapse:collapse;width:100%;font-size:.85rem;}
+  th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line);}
+  th{font-size:.7rem;text-transform:uppercase;color:var(--muted);background:#f6f7f9;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .badge{display:inline-block;font-size:.7rem;font-weight:700;padding:.15rem .5rem;border-radius:999px;}
+  .b-pendiente{background:var(--warn-soft);color:var(--warn);}
+  .b-clasificado{background:var(--brand-soft);color:var(--brand);}
+  .b-centralizado{background:var(--accent-soft);color:var(--accent);}
+  .msg{padding:.6rem .9rem;border-radius:7px;font-size:.85rem;margin-bottom:.8rem;}
+  .msg.ok{background:var(--accent-soft);color:#166534;}
+  .msg.err{background:var(--neg-soft);color:var(--neg);}
+  #login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;}
+  #login-screen .card{width:340px;}
+  .hidden{display:none !important;}
+  .note{color:var(--muted);font-size:.82rem;}
+</style>
+</head>
+<body>
+
+<div id="login-screen">
+  <div class="card">
+    <h2 style="margin-bottom:1rem">Iniciar sesión</h2>
+    <div id="login-msg"></div>
+    <div class="grid" style="grid-template-columns:1fr">
+      <div><label>Email</label><input id="login-email" type="email"></div>
+      <div><label>Clave</label><input id="login-password" type="password"></div>
+    </div>
+    <button class="btn" style="width:100%" onclick="doLogin()">Entrar</button>
+    <p class="note" style="margin-top:1rem">¿Primera vez y no existe ningún usuario todavía? <a href="#" onclick="showBootstrap();return false">Crear usuario administrador</a></p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="topbar">
+    <b>Tributa Gestión — ERP Contabilidad</b>
+    <div class="who"><span id="who-email"></span><button onclick="doLogout()">Cerrar sesión</button></div>
+  </div>
+  <main>
+    <div class="tabs">
+      <button data-tab="empresas" class="active">Empresas</button>
+      <button data-tab="importar">Importar / SII</button>
+      <button data-tab="documentos">Documentos</button>
+      <button data-tab="libromayor">Libro Mayor</button>
+      <button data-tab="balance">Balance</button>
+    </div>
+
+    <section id="tab-empresas">
+      <div class="card">
+        <h3 style="margin-bottom:1rem">Nueva empresa</h3>
+        <div id="empresa-msg"></div>
+        <div class="grid">
+          <div><label>RUT</label><input id="emp-rut" placeholder="76.543.210-1"></div>
+          <div><label>Razón social</label><input id="emp-razon"></div>
+          <div><label>Clave tributaria (opcional)</label><input id="emp-clave" type="password" placeholder="se guarda cifrada"></div>
+        </div>
+        <button class="btn" onclick="crearEmpresa()">Guardar empresa</button>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:1rem">Empresas registradas</h3>
+        <table><thead><tr><th>RUT</th><th>Razón social</th><th>Clave guardada</th></tr></thead><tbody id="empresas-tbody"></tbody></table>
+      </div>
+    </section>
+
+    <section id="tab-importar" class="hidden">
+      <div class="card">
+        <h3 style="margin-bottom:.3rem">Consultar directamente al SII</h3>
+        <p class="note" id="sii-status" style="margin-bottom:1rem"></p>
+        <div id="sii-msg"></div>
+        <div class="grid">
+          <div><label>Empresa</label><select id="sii-empresa"></select></div>
+          <div><label>Periodo</label><input id="sii-periodo" type="month"></div>
+          <div><label>Tipo</label><select id="sii-tipo"><option value="compra">Compras (RCV)</option><option value="venta">Ventas (RCV)</option><option value="honorario">Honorarios (BHE)</option></select></div>
+        </div>
+        <button class="btn" onclick="consultarSii()">Consultar e importar</button>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:.3rem">Importar CSV manual</h3>
+        <p class="note" style="margin-bottom:1rem">Alternativa: sube el CSV descargado manualmente desde el sitio del SII (RCV o Boletas de Honorarios).</p>
+        <div id="csv-msg"></div>
+        <div class="grid">
+          <div><label>Empresa</label><select id="csv-empresa"></select></div>
+          <div><label>Periodo</label><input id="csv-periodo" type="month"></div>
+          <div><label>Tipo</label><select id="csv-tipo"><option value="compra">Compras (RCV)</option><option value="venta">Ventas (RCV)</option><option value="honorario">Honorarios (BHE)</option></select></div>
+          <div><label>Archivo CSV</label><input id="csv-file" type="file" accept=".csv"></div>
+        </div>
+        <button class="btn" onclick="importarCsv()">Importar CSV</button>
+      </div>
+    </section>
+
+    <section id="tab-documentos" class="hidden">
+      <div class="card">
+        <div class="grid">
+          <div><label>Empresa</label><select id="doc-empresa" onchange="cargarDocumentos()"></select></div>
+          <div><label>Estado</label><select id="doc-estado" onchange="cargarDocumentos()">
+            <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="clasificado">Clasificado</option><option value="centralizado">Centralizado</option>
+          </select></div>
+          <div><label>Periodo</label><input id="doc-periodo" type="month" onchange="cargarDocumentos()"></div>
+        </div>
+        <button class="ghost" onclick="autoClasificar()">Aplicar reglas guardadas</button>
+        <button class="btn" onclick="centralizar()">Centralizar clasificados</button>
+      </div>
+      <div id="doc-msg"></div>
+      <div class="card">
+        <table>
+          <thead><tr><th>Fecha</th><th>Origen</th><th>Tipo/Folio</th><th>Contraparte</th><th class="num">Neto</th><th class="num">IVA</th><th class="num">Total</th><th>Estado</th><th>Cuenta</th></tr></thead>
+          <tbody id="documentos-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-libromayor" class="hidden">
+      <div class="card">
+        <div class="grid">
+          <div><label>Empresa</label><select id="lm-empresa" onchange="cargarLibroMayor()"></select></div>
+          <div><label>Periodo</label><input id="lm-periodo" type="month" onchange="cargarLibroMayor()"></div>
+        </div>
+      </div>
+      <div id="libromayor-content"></div>
+    </section>
+
+    <section id="tab-balance" class="hidden">
+      <div class="card">
+        <div class="grid">
+          <div><label>Empresa</label><select id="bal-empresa" onchange="cargarBalance()"></select></div>
+          <div><label>Periodo</label><input id="bal-periodo" type="month" onchange="cargarBalance()"></div>
+        </div>
+      </div>
+      <div id="balance-content"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+let accounts = [];
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  return data;
+}
+function msg(el, text, type) { document.getElementById(el).innerHTML = text ? `<div class="msg ${type}">${text}</div>` : ''; }
+function fmt(n) { return Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: 0 }); }
+
+async function checkSession() {
+  const { user } = await api('/api/auth/me');
+  if (user) {
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('who-email').textContent = user.email;
+    await loadEmpresasEverywhere();
+    await loadSiiStatus();
+  } else {
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('app').classList.add('hidden');
+  }
+}
+
+async function doLogin() {
+  try {
+    const email = document.getElementById('login-email').value;
+    const password = document.getElementById('login-password').value;
+    await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+    msg('login-msg', '', '');
+    checkSession();
+  } catch (e) { msg('login-msg', e.message, 'err'); }
+}
+async function doLogout() { await api('/api/auth/logout', { method: 'POST' }); checkSession(); }
+
+function showBootstrap() {
+  const email = prompt('Email del administrador:');
+  if (!email) return;
+  const password = prompt('Clave (mínimo 8 caracteres):');
+  if (!password) return;
+  api('/api/auth/bootstrap', { method: 'POST', body: JSON.stringify({ email, password, nombre: 'Administrador' }) })
+    .then(() => { alert('Usuario creado. Ahora inicia sesión.'); })
+    .catch((e) => alert(e.message));
+}
+
+document.querySelectorAll('.tabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('main > section').forEach((s) => s.classList.add('hidden'));
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+  });
+});
+
+async function loadEmpresasEverywhere() {
+  const { empresas } = await api('/api/empresas');
+  const tbody = document.getElementById('empresas-tbody');
+  tbody.innerHTML = empresas.map((e) => `<tr><td>${e.rut}</td><td>${e.razon_social}</td><td>${e.tiene_clave ? 'Sí' : 'No'}</td></tr>`).join('') || '<tr><td colspan="3" class="note">Sin empresas aún.</td></tr>';
+
+  const selects = ['sii-empresa', 'csv-empresa', 'doc-empresa', 'lm-empresa', 'bal-empresa'];
+  const opts = empresas.map((e) => `<option value="${e.id}">${e.razon_social} (${e.rut})</option>`).join('');
+  selects.forEach((id) => { document.getElementById(id).innerHTML = opts; });
+
+  if (!accounts.length) {
+    const { accounts: acc } = await api('/api/accounts');
+    accounts = acc;
+  }
+}
+
+async function loadSiiStatus() {
+  const s = await api('/api/sii/status');
+  document.getElementById('sii-status').textContent = s.modo_demo
+    ? 'Modo demo activo: las consultas traen datos de ejemplo (no reales). Configura BASEAPI_KEY y SII_DEMO_MODE=false para conectar con el SII de verdad.'
+    : (s.baseapi_key_configurada ? 'Conectado a BaseAPI (modo real).' : 'Falta configurar BASEAPI_KEY.');
+}
+
+async function crearEmpresa() {
+  try {
+    const rut = document.getElementById('emp-rut').value;
+    const razon_social = document.getElementById('emp-razon').value;
+    const clave_tributaria = document.getElementById('emp-clave').value;
+    await api('/api/empresas', { method: 'POST', body: JSON.stringify({ rut, razon_social, clave_tributaria }) });
+    msg('empresa-msg', 'Empresa guardada.', 'ok');
+    document.getElementById('emp-rut').value = '';
+    document.getElementById('emp-razon').value = '';
+    document.getElementById('emp-clave').value = '';
+    loadEmpresasEverywhere();
+  } catch (e) { msg('empresa-msg', e.message, 'err'); }
+}
+
+async function consultarSii() {
+  try {
+    const empresa_id = document.getElementById('sii-empresa').value;
+    const periodo = document.getElementById('sii-periodo').value;
+    const tipo = document.getElementById('sii-tipo').value;
+    if (!empresa_id || !periodo) throw new Error('Selecciona empresa y periodo.');
+    const r = await api('/api/sii/consultar', { method: 'POST', body: JSON.stringify({ empresa_id, periodo, tipo }) });
+    msg('sii-msg', `Se importaron ${r.importados} documentos${r.modo_demo ? ' (modo demo)' : ''}.`, 'ok');
+  } catch (e) { msg('sii-msg', e.message, 'err'); }
+}
+
+async function importarCsv() {
+  try {
+    const empresa_id = document.getElementById('csv-empresa').value;
+    const periodo = document.getElementById('csv-periodo').value;
+    const tipo = document.getElementById('csv-tipo').value;
+    const file = document.getElementById('csv-file').files[0];
+    if (!empresa_id || !file) throw new Error('Selecciona empresa y archivo.');
+    const fd = new FormData();
+    fd.append('empresa_id', empresa_id);
+    fd.append('periodo', periodo);
+    fd.append('tipo', tipo);
+    fd.append('file', file);
+    const res = await fetch('/api/import/csv', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    msg('csv-msg', `Se importaron ${data.importados} documentos.`, 'ok');
+  } catch (e) { msg('csv-msg', e.message, 'err'); }
+}
+
+function accountOptions(selectedId) {
+  return accounts.map((a) => `<option value="${a.id}" ${String(a.id) === String(selectedId) ? 'selected' : ''}>${a.codigo} · ${a.nombre}</option>`).join('');
+}
+
+async function cargarDocumentos() {
+  const empresa_id = document.getElementById('doc-empresa').value;
+  if (!empresa_id) return;
+  const estado = document.getElementById('doc-estado').value;
+  const periodo = document.getElementById('doc-periodo').value;
+  const qs = new URLSearchParams({ empresa_id, ...(estado ? { estado } : {}), ...(periodo ? { periodo } : {}) });
+  const { documents } = await api(`/api/documents?${qs}`);
+  document.getElementById('documentos-tbody').innerHTML = documents.map((d) => `
+    <tr>
+      <td>${d.fecha ? new Date(d.fecha).toLocaleDateString('es-CL') : '—'}</td>
+      <td>${d.origen}</td>
+      <td>${d.tipo_doc || ''} ${d.folio || ''}</td>
+      <td>${d.razon_social_contraparte || d.rut_contraparte || ''}</td>
+      <td class="num">${fmt(d.monto_neto)}</td>
+      <td class="num">${fmt(d.monto_iva)}</td>
+      <td class="num">${fmt(d.monto_total)}</td>
+      <td><span class="badge b-${d.estado}">${d.estado}</span></td>
+      <td>
+        ${d.estado === 'centralizado'
+          ? (d.cuenta_codigo ? `${d.cuenta_codigo} · ${d.cuenta_nombre}` : '—')
+          : `<select onchange="clasificarDoc(${d.id}, this.value)" style="font-size:.8rem;padding:.3rem"><option value="">— elegir cuenta —</option>${accountOptions(d.cuenta_id)}</select>`}
+      </td>
+    </tr>`).join('') || '<tr><td colspan="9" class="note">Sin documentos para este filtro.</td></tr>';
+}
+
+async function clasificarDoc(id, cuenta_id) {
+  if (!cuenta_id) return;
+  try {
+    await api(`/api/documents/${id}/clasificar`, { method: 'PUT', body: JSON.stringify({ cuenta_id, recordar_regla: true }) });
+    cargarDocumentos();
+  } catch (e) { msg('doc-msg', e.message, 'err'); }
+}
+
+async function autoClasificar() {
+  try {
+    const empresa_id = document.getElementById('doc-empresa').value;
+    if (!empresa_id) throw new Error('Selecciona una empresa primero.');
+    const r = await api('/api/documents/auto-clasificar', { method: 'POST', body: JSON.stringify({ empresa_id }) });
+    msg('doc-msg', `${r.clasificados} documentos clasificados automáticamente por reglas guardadas.`, 'ok');
+    cargarDocumentos();
+  } catch (e) { msg('doc-msg', e.message, 'err'); }
+}
+
+async function centralizar() {
+  try {
+    const empresa_id = document.getElementById('doc-empresa').value;
+    const periodo = document.getElementById('doc-periodo').value;
+    if (!empresa_id) throw new Error('Selecciona una empresa primero.');
+    const r = await api('/api/centralizar', { method: 'POST', body: JSON.stringify({ empresa_id, periodo: periodo || undefined }) });
+    msg('doc-msg', `Se generaron ${r.asientos_creados} asientos a partir de ${r.documentos} documentos clasificados.`, 'ok');
+    cargarDocumentos();
+  } catch (e) { msg('doc-msg', e.message, 'err'); }
+}
+
+async function cargarLibroMayor() {
+  const empresa_id = document.getElementById('lm-empresa').value;
+  if (!empresa_id) return;
+  const periodo = document.getElementById('lm-periodo').value;
+  const qs = new URLSearchParams({ empresa_id, ...(periodo ? { periodo } : {}) });
+  const { cuentas } = await api(`/api/reportes/libro-mayor?${qs}`);
+  document.getElementById('libromayor-content').innerHTML = cuentas.map((c) => `
+    <div class="card">
+      <h3 style="margin-bottom:.6rem">${c.codigo} · ${c.nombre}</h3>
+      <table>
+        <thead><tr><th>Fecha</th><th>Glosa</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead>
+        <tbody>
+          ${c.movimientos.map((m) => `<tr><td>${m.fecha ? new Date(m.fecha).toLocaleDateString('es-CL') : '—'}</td><td>${m.glosa || ''}</td><td class="num">${m.debe ? fmt(m.debe) : ''}</td><td class="num">${m.haber ? fmt(m.haber) : ''}</td></tr>`).join('')}
+          <tr style="font-weight:700"><td colspan="2">Totales</td><td class="num">${fmt(c.total_debe)}</td><td class="num">${fmt(c.total_haber)}</td></tr>
+        </tbody>
+      </table>
+    </div>`).join('') || '<p class="note">Sin movimientos para este filtro.</p>';
+}
+
+async function cargarBalance() {
+  const empresa_id = document.getElementById('bal-empresa').value;
+  if (!empresa_id) return;
+  const periodo = document.getElementById('bal-periodo').value;
+  const qs = new URLSearchParams({ empresa_id, ...(periodo ? { periodo } : {}) });
+  const b = await api(`/api/reportes/balance?${qs}`);
+  function seccion(titulo, items, total) {
+    return `<div class="card"><h3 style="margin-bottom:.6rem">${titulo}</h3><table><tbody>
+      ${items.map((i) => `<tr><td>${i.codigo} · ${i.nombre}</td><td class="num">${fmt(i.saldo)}</td></tr>`).join('')}
+      <tr style="font-weight:700"><td>Total</td><td class="num">${fmt(total)}</td></tr>
+    </tbody></table></div>`;
+  }
+  document.getElementById('balance-content').innerHTML = `
+    <div class="msg ${b.cuadra ? 'ok' : 'err'}">${b.cuadra ? 'El balance cuadra: Activos = Pasivos + Patrimonio.' : 'El balance NO cuadra — revisa los asientos.'}</div>
+    ${seccion('Activos', b.activos, b.totales.activos)}
+    ${seccion('Pasivos', b.pasivos, b.totales.pasivos)}
+    ${seccion('Patrimonio (incluye resultado del ejercicio)', b.patrimonio, b.totales.patrimonio)}
+    ${seccion('Ingresos', b.ingresos, b.totales.ingresos)}
+    ${seccion('Gastos', b.gastos, b.totales.gastos)}
+    <div class="card"><b>Resultado del ejercicio: ${fmt(b.totales.resultado_ejercicio)}</b></div>
+  `;
+}
+
+checkSession();
+</script>
+</body>
+</html>

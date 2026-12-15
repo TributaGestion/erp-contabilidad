@@ -1,0 +1,26 @@
+{
+  "name": "erp-contabilidad",
+  "version": "2.0.0",
+  "description": "ERP Tributa Gestión - Módulo Contabilidad (importación SII, centralización, Libro Mayor)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/seed.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-session": "^1.18.0",
+    "connect-pg-simple": "^9.0.1",
+    "pg": "^8.12.0",
+    "bcryptjs": "^2.4.3",
+    "multer": "^2.0.0",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

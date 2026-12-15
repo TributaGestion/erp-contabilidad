@@ -1,0 +1,6 @@
+node_modules/
+.env
+data/.encryption_key
+data/sii-raw-responses/
+npm-debug.log*
+.DS_Store
