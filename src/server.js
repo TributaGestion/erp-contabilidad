@@ -11,6 +11,11 @@ const siiProvider = require('./siiProvider');
 const siiParser = require('./siiParser');
 const centralizar = require('./centralizar');
 const auth = require('./auth');
+const abastecimiento = require('./modules/abastecimiento');
+const clientes = require('./modules/clientes');
+const proveedores = require('./modules/proveedores');
+const tesoreria = require('./modules/tesoreria');
+const remuneraciones = require('./modules/remuneraciones');
 
 const app = express();
 // Railway (y cualquier hosting con proxy) termina el HTTPS antes de llegar a
@@ -77,6 +82,13 @@ app.post('/api/auth/bootstrap', async (req, res) => {
 
 // A partir de aquí, todo requiere sesión iniciada.
 app.use('/api', auth.requireAuth);
+
+// ---------- Otros módulos del ERP (cada uno en su propio schema) ----------
+app.use('/api/abastecimiento', abastecimiento.router());
+app.use('/api/clientes', clientes.router());
+app.use('/api/proveedores', proveedores.router());
+app.use('/api/tesoreria', tesoreria.router());
+app.use('/api/remuneraciones', remuneraciones.router());
 
 // ---------- Empresas ----------
 app.get('/api/empresas', async (req, res) => {
@@ -359,7 +371,12 @@ const PORT = process.env.PORT || 3000;
 
 async function start() {
   await db.init();
-  app.listen(PORT, () => console.log(`[server] ERP Contabilidad escuchando en http://localhost:${PORT}`));
+  await abastecimiento.initSchema();
+  await clientes.initSchema();
+  await proveedores.initSchema();
+  await tesoreria.initSchema();
+  await remuneraciones.initSchema();
+  app.listen(PORT, () => console.log(`[server] ERP escuchando en http://localhost:${PORT}`));
 }
 
 start().catch((err) => {

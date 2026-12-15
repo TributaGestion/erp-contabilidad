@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ERP Tributa Gestión — Contabilidad</title>
+<title>ERP Tributa Gestión</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -17,29 +17,22 @@
   *{box-sizing:border-box;}
   body{margin:0;background:var(--bg);color:var(--fg);font-family:'Inter',system-ui,sans-serif;}
   h1,h2,h3{font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;margin:0;}
-  .topbar{background:var(--brand);color:#fff;padding:.9rem 1.5rem;display:flex;align-items:center;justify-content:space-between;}
-  .topbar b{font-weight:800;}
-  .topbar .who{font-size:.85rem;color:#c7d2e0;display:flex;align-items:center;gap:.8rem;}
-  .topbar button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:6px;padding:.3rem .7rem;font-size:.8rem;cursor:pointer;}
-  main{max-width:1100px;margin:0 auto;padding:1.4rem;}
-  .tabs{display:flex;gap:.3rem;border-bottom:1px solid var(--line);margin-bottom:1.2rem;flex-wrap:wrap;}
-  .tabs button{background:none;border:none;padding:.6rem 1rem;font-size:.88rem;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-weight:600;}
-  .tabs button.active{color:var(--brand);border-bottom-color:var(--accent);}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1.2rem 1.4rem;margin-bottom:1rem;}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem;margin-bottom:.8rem;}
+  .grid.cols-3{grid-template-columns:repeat(3,1fr);}
   label{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.02em;display:block;margin-bottom:.3rem;}
   input,select{width:100%;padding:.55rem .65rem;border:1px solid var(--line);border-radius:7px;font-size:.9rem;font-family:inherit;}
   button.btn{background:var(--accent);color:#fff;border:none;border-radius:7px;padding:.6rem 1.1rem;font-weight:600;font-size:.88rem;cursor:pointer;}
   button.btn:disabled{opacity:.5;cursor:not-allowed;}
-  button.ghost{background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:.6rem 1rem;font-size:.85rem;cursor:pointer;}
+  button.ghost{background:none;border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:.6rem 1rem;font-size:.85rem;cursor:pointer;margin-right:.5rem;}
   table{border-collapse:collapse;width:100%;font-size:.85rem;}
   th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line);}
   th{font-size:.7rem;text-transform:uppercase;color:var(--muted);background:#f6f7f9;}
   td.num{text-align:right;font-variant-numeric:tabular-nums;}
   .badge{display:inline-block;font-size:.7rem;font-weight:700;padding:.15rem .5rem;border-radius:999px;}
-  .b-pendiente{background:var(--warn-soft);color:var(--warn);}
+  .b-pendiente,.b-borrador{background:var(--warn-soft);color:var(--warn);}
   .b-clasificado{background:var(--brand-soft);color:var(--brand);}
-  .b-centralizado{background:var(--accent-soft);color:var(--accent);}
+  .b-centralizado,.b-confirmada{background:var(--accent-soft);color:var(--accent);}
   .msg{padding:.6rem .9rem;border-radius:7px;font-size:.85rem;margin-bottom:.8rem;}
   .msg.ok{background:var(--accent-soft);color:#166534;}
   .msg.err{background:var(--neg-soft);color:var(--neg);}
@@ -47,6 +40,25 @@
   #login-screen .card{width:340px;}
   .hidden{display:none !important;}
   .note{color:var(--muted);font-size:.82rem;}
+  .stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.8rem;margin-bottom:1rem;}
+  .stat-card{border:1px solid var(--line);border-radius:9px;padding:.8rem 1rem;background:#fbfbfc;}
+  .stat-card .lbl{font-size:.72rem;text-transform:uppercase;color:var(--muted);font-weight:700;}
+  .stat-card .val{font-family:monospace;font-size:1.2rem;font-weight:700;margin-top:.2rem;}
+
+  /* App shell: sidebar + content */
+  .app-shell{display:flex;min-height:100vh;}
+  .sidebar{width:210px;flex:none;background:var(--brand);color:#fff;display:flex;flex-direction:column;}
+  .sidebar .brand{padding:1rem;font-weight:800;font-family:'Plus Jakarta Sans',sans-serif;border-bottom:1px solid rgba(255,255,255,.12);font-size:.95rem;}
+  .sidebar nav{flex:1;padding:.6rem 0;}
+  .sidebar .nav-item{display:block;width:100%;text-align:left;background:none;border:none;color:#c7d2e0;padding:.6rem 1rem;font-size:.85rem;cursor:pointer;border-left:3px solid transparent;font-family:inherit;}
+  .sidebar .nav-item.active{background:rgba(255,255,255,.1);color:#fff;border-left-color:#fff;font-weight:600;}
+  .sidebar .foot{padding:.8rem 1rem;border-top:1px solid rgba(255,255,255,.12);font-size:.75rem;color:#c7d2e0;}
+  .sidebar .foot button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:6px;padding:.3rem .6rem;font-size:.78rem;cursor:pointer;margin-top:.4rem;width:100%;}
+  .content{flex:1;min-width:0;padding:1.4rem 1.6rem;max-width:1180px;}
+  .content h2{margin-bottom:1rem;}
+  .subtabs{display:flex;gap:.3rem;border-bottom:1px solid var(--line);margin-bottom:1.2rem;flex-wrap:wrap;}
+  .subtabs button{background:none;border:none;padding:.6rem 1rem;font-size:.86rem;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-weight:600;}
+  .subtabs button.active{color:var(--brand);border-bottom-color:var(--accent);}
 </style>
 </head>
 <body>
@@ -65,107 +77,359 @@
 </div>
 
 <div id="app" class="hidden">
-  <div class="topbar">
-    <b>Tributa Gestión — ERP Contabilidad</b>
-    <div class="who"><span id="who-email"></span><button onclick="doLogout()">Cerrar sesión</button></div>
-  </div>
-  <main>
-    <div class="tabs">
-      <button data-tab="empresas" class="active">Empresas</button>
-      <button data-tab="importar">Importar / SII</button>
-      <button data-tab="documentos">Documentos</button>
-      <button data-tab="libromayor">Libro Mayor</button>
-      <button data-tab="balance">Balance</button>
+  <div class="app-shell">
+    <div class="sidebar">
+      <div class="brand">Tributa Gestión<br><span style="font-weight:400;font-size:.78rem;color:#c7d2e0">ERP</span></div>
+      <nav id="module-nav">
+        <button class="nav-item active" data-module="contabilidad">Contabilidad</button>
+        <button class="nav-item" data-module="abastecimiento">Abastecimiento</button>
+        <button class="nav-item" data-module="clientes">Clientes</button>
+        <button class="nav-item" data-module="proveedores">Proveedores</button>
+        <button class="nav-item" data-module="tesoreria">Tesorería</button>
+        <button class="nav-item" data-module="remuneraciones">Remuneraciones</button>
+      </nav>
+      <div class="foot"><span id="who-email"></span><button onclick="doLogout()">Cerrar sesión</button></div>
     </div>
 
-    <section id="tab-empresas">
-      <div class="card">
-        <h3 style="margin-bottom:1rem">Nueva empresa</h3>
-        <div id="empresa-msg"></div>
-        <div class="grid">
-          <div><label>RUT</label><input id="emp-rut" placeholder="76.543.210-1"></div>
-          <div><label>Razón social</label><input id="emp-razon"></div>
-          <div><label>Clave tributaria (opcional)</label><input id="emp-clave" type="password" placeholder="se guarda cifrada"></div>
+    <div class="content">
+      <!-- ================= CONTABILIDAD ================= -->
+      <section class="module" id="module-contabilidad">
+        <h2>Contabilidad</h2>
+        <div class="subtabs">
+          <button data-tab="empresas" class="active">Empresas</button>
+          <button data-tab="importar">Importar / SII</button>
+          <button data-tab="documentos">Documentos</button>
+          <button data-tab="libromayor">Libro Mayor</button>
+          <button data-tab="balance">Balance</button>
         </div>
-        <button class="btn" onclick="crearEmpresa()">Guardar empresa</button>
-      </div>
-      <div class="card">
-        <h3 style="margin-bottom:1rem">Empresas registradas</h3>
-        <table><thead><tr><th>RUT</th><th>Razón social</th><th>Clave guardada</th></tr></thead><tbody id="empresas-tbody"></tbody></table>
-      </div>
-    </section>
 
-    <section id="tab-importar" class="hidden">
-      <div class="card">
-        <h3 style="margin-bottom:.3rem">Consultar directamente al SII</h3>
-        <p class="note" id="sii-status" style="margin-bottom:1rem"></p>
-        <div id="sii-msg"></div>
-        <div class="grid">
-          <div><label>Empresa</label><select id="sii-empresa"></select></div>
-          <div><label>Periodo</label><input id="sii-periodo" type="month"></div>
-          <div><label>Tipo</label><select id="sii-tipo"><option value="compra">Compras (RCV)</option><option value="venta">Ventas (RCV)</option><option value="honorario">Honorarios (BHE)</option></select></div>
-        </div>
-        <button class="btn" onclick="consultarSii()">Consultar e importar</button>
-      </div>
-      <div class="card">
-        <h3 style="margin-bottom:.3rem">Importar CSV manual</h3>
-        <p class="note" style="margin-bottom:1rem">Alternativa: sube el CSV descargado manualmente desde el sitio del SII (RCV o Boletas de Honorarios).</p>
-        <div id="csv-msg"></div>
-        <div class="grid">
-          <div><label>Empresa</label><select id="csv-empresa"></select></div>
-          <div><label>Periodo</label><input id="csv-periodo" type="month"></div>
-          <div><label>Tipo</label><select id="csv-tipo"><option value="compra">Compras (RCV)</option><option value="venta">Ventas (RCV)</option><option value="honorario">Honorarios (BHE)</option></select></div>
-          <div><label>Archivo CSV</label><input id="csv-file" type="file" accept=".csv"></div>
-        </div>
-        <button class="btn" onclick="importarCsv()">Importar CSV</button>
-      </div>
-    </section>
+        <section id="tab-empresas">
+          <div class="card">
+            <h3 style="margin-bottom:1rem">Nueva empresa</h3>
+            <div id="empresa-msg"></div>
+            <div class="grid">
+              <div><label>RUT</label><input id="emp-rut" placeholder="76.543.210-1"></div>
+              <div><label>Razón social</label><input id="emp-razon"></div>
+              <div><label>Clave tributaria (opcional)</label><input id="emp-clave" type="password" placeholder="se guarda cifrada"></div>
+            </div>
+            <button class="btn" onclick="crearEmpresa()">Guardar empresa</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:1rem">Empresas registradas</h3>
+            <table><thead><tr><th>RUT</th><th>Razón social</th><th>Clave guardada</th></tr></thead><tbody id="empresas-tbody"></tbody></table>
+          </div>
+        </section>
 
-    <section id="tab-documentos" class="hidden">
-      <div class="card">
-        <div class="grid">
-          <div><label>Empresa</label><select id="doc-empresa" onchange="cargarDocumentos()"></select></div>
-          <div><label>Estado</label><select id="doc-estado" onchange="cargarDocumentos()">
-            <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="clasificado">Clasificado</option><option value="centralizado">Centralizado</option>
-          </select></div>
-          <div><label>Periodo</label><input id="doc-periodo" type="month" onchange="cargarDocumentos()"></div>
-        </div>
-        <button class="ghost" onclick="autoClasificar()">Aplicar reglas guardadas</button>
-        <button class="btn" onclick="centralizar()">Centralizar clasificados</button>
-      </div>
-      <div id="doc-msg"></div>
-      <div class="card">
-        <table>
-          <thead><tr><th>Fecha</th><th>Origen</th><th>Tipo/Folio</th><th>Contraparte</th><th class="num">Neto</th><th class="num">IVA</th><th class="num">Total</th><th>Estado</th><th>Cuenta</th></tr></thead>
-          <tbody id="documentos-tbody"></tbody>
-        </table>
-      </div>
-    </section>
+        <section id="tab-importar" class="hidden">
+          <div class="card">
+            <h3 style="margin-bottom:.3rem">Consultar directamente al SII</h3>
+            <p class="note" id="sii-status" style="margin-bottom:1rem"></p>
+            <div id="sii-msg"></div>
+            <div class="grid">
+              <div><label>Empresa</label><select id="sii-empresa"></select></div>
+              <div><label>Periodo</label><input id="sii-periodo" type="month"></div>
+              <div><label>Tipo</label><select id="sii-tipo"><option value="compra">Compras (RCV)</option><option value="venta">Ventas (RCV)</option><option value="honorario">Honorarios (BHE)</option></select></div>
+            </div>
+            <button class="btn" onclick="consultarSii()">Consultar e importar</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.3rem">Importar CSV manual</h3>
+            <p class="note" style="margin-bottom:1rem">Alternativa: sube el CSV descargado manualmente desde el sitio del SII (RCV o Boletas de Honorarios).</p>
+            <div id="csv-msg"></div>
+            <div class="grid">
+              <div><label>Empresa</label><select id="csv-empresa"></select></div>
+              <div><label>Periodo</label><input id="csv-periodo" type="month"></div>
+              <div><label>Tipo</label><select id="csv-tipo"><option value="compra">Compras (RCV)</option><option value="venta">Ventas (RCV)</option><option value="honorario">Honorarios (BHE)</option></select></div>
+              <div><label>Archivo CSV</label><input id="csv-file" type="file" accept=".csv"></div>
+            </div>
+            <button class="btn" onclick="importarCsv()">Importar CSV</button>
+          </div>
+        </section>
 
-    <section id="tab-libromayor" class="hidden">
-      <div class="card">
-        <div class="grid">
-          <div><label>Empresa</label><select id="lm-empresa" onchange="cargarLibroMayor()"></select></div>
-          <div><label>Periodo</label><input id="lm-periodo" type="month" onchange="cargarLibroMayor()"></div>
-        </div>
-      </div>
-      <div id="libromayor-content"></div>
-    </section>
+        <section id="tab-documentos" class="hidden">
+          <div class="card">
+            <div class="grid">
+              <div><label>Empresa</label><select id="doc-empresa" onchange="cargarDocumentos()"></select></div>
+              <div><label>Estado</label><select id="doc-estado" onchange="cargarDocumentos()">
+                <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="clasificado">Clasificado</option><option value="centralizado">Centralizado</option>
+              </select></div>
+              <div><label>Periodo</label><input id="doc-periodo" type="month" onchange="cargarDocumentos()"></div>
+            </div>
+            <button class="ghost" onclick="autoClasificar()">Aplicar reglas guardadas</button>
+            <button class="btn" onclick="centralizar()">Centralizar clasificados</button>
+          </div>
+          <div id="doc-msg"></div>
+          <div class="card">
+            <table>
+              <thead><tr><th>Fecha</th><th>Origen</th><th>Tipo/Folio</th><th>Contraparte</th><th class="num">Neto</th><th class="num">IVA</th><th class="num">Total</th><th>Estado</th><th>Cuenta</th></tr></thead>
+              <tbody id="documentos-tbody"></tbody>
+            </table>
+          </div>
+        </section>
 
-    <section id="tab-balance" class="hidden">
-      <div class="card">
-        <div class="grid">
-          <div><label>Empresa</label><select id="bal-empresa" onchange="cargarBalance()"></select></div>
-          <div><label>Periodo</label><input id="bal-periodo" type="month" onchange="cargarBalance()"></div>
+        <section id="tab-libromayor" class="hidden">
+          <div class="card">
+            <div class="grid">
+              <div><label>Empresa</label><select id="lm-empresa" onchange="cargarLibroMayor()"></select></div>
+              <div><label>Periodo</label><input id="lm-periodo" type="month" onchange="cargarLibroMayor()"></div>
+            </div>
+          </div>
+          <div id="libromayor-content"></div>
+        </section>
+
+        <section id="tab-balance" class="hidden">
+          <div class="card">
+            <div class="grid">
+              <div><label>Empresa</label><select id="bal-empresa" onchange="cargarBalance()"></select></div>
+              <div><label>Periodo</label><input id="bal-periodo" type="month" onchange="cargarBalance()"></div>
+            </div>
+          </div>
+          <div id="balance-content"></div>
+        </section>
+      </section>
+
+      <!-- ================= ABASTECIMIENTO ================= -->
+      <section class="module hidden" id="module-abastecimiento">
+        <h2>Abastecimiento</h2>
+        <div class="subtabs">
+          <button data-abtab="panel" class="active">Panel</button>
+          <button data-abtab="productos">Productos</button>
+          <button data-abtab="facturas">Facturas de compra</button>
+          <button data-abtab="produccion">Producción</button>
+          <button data-abtab="kardex">Kardex / Saldos</button>
         </div>
-      </div>
-      <div id="balance-content"></div>
-    </section>
-  </main>
+
+        <section id="abtab-panel">
+          <div class="stat-row">
+            <div class="stat-card"><div class="lbl">Valor de inventario</div><div class="val" id="ab-kpi-valor">—</div></div>
+            <div class="stat-card"><div class="lbl">Compras del mes</div><div class="val" id="ab-kpi-compras">—</div></div>
+            <div class="stat-card"><div class="lbl">Producción del mes</div><div class="val" id="ab-kpi-produccion">—</div></div>
+            <div class="stat-card"><div class="lbl">Alertas stock mínimo</div><div class="val" id="ab-kpi-alertas">—</div></div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Productos bajo stock mínimo</h3>
+            <table><thead><tr><th>Código</th><th>Descripción</th><th>Bodega</th><th class="num">Actual</th><th class="num">Mínimo</th></tr></thead><tbody id="ab-alertas-tbody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="abtab-productos" class="hidden">
+          <div class="card">
+            <h3 style="margin-bottom:1rem">Nuevo producto</h3>
+            <div id="ab-prod-msg"></div>
+            <div class="grid cols-3">
+              <div><label>Código</label><input id="ab-prod-codigo"></div>
+              <div><label>Descripción</label><input id="ab-prod-desc"></div>
+              <div><label>Marca</label><input id="ab-prod-marca"></div>
+              <div><label>Categoría</label><input id="ab-prod-categoria"></div>
+              <div><label>Unidad de medida</label><input id="ab-prod-unidad" value="un."></div>
+              <div><label>Origen</label><select id="ab-prod-origen"><option value="nacional">Nacional</option><option value="importado">Importado</option><option value="producido">Producido</option></select></div>
+              <div><label>Cuenta Existencia (código)</label><input id="ab-prod-cuenta-exist" placeholder="1-140"></div>
+              <div><label>Cuenta Costo Venta (código)</label><input id="ab-prod-cuenta-costo" placeholder="5-100"></div>
+            </div>
+            <button class="btn" onclick="abCrearProducto()">Guardar producto</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Importar productos desde CSV</h3>
+            <p class="note" style="margin-bottom:.6rem">Columnas: codigo, descripcion, marca, categoria, unidad_medida, origen (nacional/importado/producido).</p>
+            <div id="ab-import-msg"></div>
+            <input id="ab-import-file" type="file" accept=".csv" style="margin-bottom:.6rem">
+            <br><button class="btn" onclick="abImportarCsv()">Importar</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Productos</h3>
+            <table><thead><tr><th>Código</th><th>Descripción</th><th>Origen</th><th>Unidad</th></tr></thead><tbody id="ab-productos-tbody"></tbody></table>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Receta de producción (BOM)</h3>
+            <div class="grid">
+              <div><label>Producto terminado</label><select id="ab-rec-producto"></select></div>
+              <div><label>Mano de obra directa (por unidad)</label><input id="ab-rec-mo" type="number" value="0"></div>
+            </div>
+            <div id="ab-rec-lineas"></div>
+            <button class="ghost" onclick="abAgregarLineaReceta()">+ Agregar materia prima</button>
+            <button class="btn" onclick="abGuardarReceta()">Guardar receta</button>
+          </div>
+        </section>
+
+        <section id="abtab-facturas" class="hidden">
+          <div class="card">
+            <h3 style="margin-bottom:1rem">Nueva factura de compra</h3>
+            <div id="ab-fact-msg"></div>
+            <div class="grid cols-3">
+              <div><label>Proveedor (RUT)</label><input id="ab-fact-rut"></div>
+              <div><label>Proveedor (razón social)</label><input id="ab-fact-nombre"></div>
+              <div><label>Tipo de documento</label><input id="ab-fact-tipodoc" value="Factura electrónica"></div>
+              <div><label>Folio</label><input id="ab-fact-folio"></div>
+              <div><label>Fecha</label><input id="ab-fact-fecha" type="date"></div>
+              <div><label>Bodega</label><select id="ab-fact-bodega"></select></div>
+              <div><label>Origen</label><select id="ab-fact-origen"><option value="nacional">Nacional</option><option value="importado">Importado</option></select></div>
+            </div>
+            <div id="ab-fact-lineas"></div>
+            <button class="ghost" onclick="abAgregarLineaFactura()">+ Agregar línea</button>
+            <button class="btn" onclick="abGuardarFactura()">Guardar factura (borrador)</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Facturas de compra</h3>
+            <table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Tipo/Folio</th><th>Origen</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="ab-facturas-tbody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="abtab-produccion" class="hidden">
+          <div class="card">
+            <h3 style="margin-bottom:1rem">Nueva orden de producción</h3>
+            <div id="ab-op-msg"></div>
+            <div class="grid cols-3">
+              <div><label>Producto terminado</label><select id="ab-op-producto" onchange="abPrellenarOrden()"></select></div>
+              <div><label>N° de orden</label><input id="ab-op-numero"></div>
+              <div><label>Fecha</label><input id="ab-op-fecha" type="date"></div>
+              <div><label>Bodega</label><select id="ab-op-bodega"></select></div>
+              <div><label>Cantidad a producir</label><input id="ab-op-cantidad" type="number" onchange="abPrellenarOrden()"></div>
+              <div><label>Mano de obra directa (total)</label><input id="ab-op-mo" type="number"></div>
+            </div>
+            <div id="ab-op-lineas"></div>
+            <button class="btn" onclick="abGuardarOrden()">Guardar orden (borrador)</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Órdenes de producción</h3>
+            <table><thead><tr><th>Fecha</th><th>Orden</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Costo unit.</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="ab-ordenes-tbody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="abtab-kardex" class="hidden">
+          <div class="card">
+            <div class="grid">
+              <div><label>Producto</label><select id="ab-kx-producto" onchange="abCargarKardex()"></select></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Kardex</h3>
+            <table><thead><tr><th>Fecha</th><th>Documento</th><th>Tipo</th><th class="num">Cantidad</th><th class="num">Costo unit.</th><th class="num">Costo total</th><th class="num">Saldo cant.</th><th class="num">Saldo costo</th></tr></thead><tbody id="ab-kardex-tbody"></tbody></table>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:.6rem">Saldos de stock (todos los productos)</h3>
+            <table><thead><tr><th>Código</th><th>Descripción</th><th>Bodega</th><th class="num">Cantidad</th><th class="num">Costo prom.</th><th class="num">Valor total</th></tr></thead><tbody id="ab-saldos-tbody"></tbody></table>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================= CLIENTES ================= -->
+      <section class="module hidden" id="module-clientes">
+        <h2>Clientes</h2>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Nuevo cliente</h3>
+          <div id="cli-msg"></div>
+          <div class="grid cols-3">
+            <div><label>RUT</label><input id="cli-rut"></div>
+            <div><label>Razón social</label><input id="cli-razon"></div>
+            <div><label>Email</label><input id="cli-email"></div>
+            <div><label>Teléfono</label><input id="cli-telefono"></div>
+            <div><label>Dirección</label><input id="cli-direccion"></div>
+          </div>
+          <button class="btn" onclick="crearCliente()">Guardar cliente</button>
+        </div>
+        <div class="card">
+          <table><thead><tr><th>RUT</th><th>Razón social</th><th>Email</th><th>Teléfono</th></tr></thead><tbody id="clientes-tbody"></tbody></table>
+        </div>
+      </section>
+
+      <!-- ================= PROVEEDORES ================= -->
+      <section class="module hidden" id="module-proveedores">
+        <h2>Proveedores</h2>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Nuevo proveedor</h3>
+          <div id="prov-msg"></div>
+          <div class="grid cols-3">
+            <div><label>RUT</label><input id="prov-rut"></div>
+            <div><label>Razón social</label><input id="prov-razon"></div>
+            <div><label>Email</label><input id="prov-email"></div>
+            <div><label>Teléfono</label><input id="prov-telefono"></div>
+            <div><label>Condición de pago</label><input id="prov-condicion" placeholder="30 días"></div>
+          </div>
+          <button class="btn" onclick="crearProveedor()">Guardar proveedor</button>
+        </div>
+        <div class="card">
+          <table><thead><tr><th>RUT</th><th>Razón social</th><th>Email</th><th>Condición pago</th></tr></thead><tbody id="proveedores-tbody"></tbody></table>
+        </div>
+      </section>
+
+      <!-- ================= TESORERÍA ================= -->
+      <section class="module hidden" id="module-tesoreria">
+        <h2>Tesorería</h2>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Nueva cuenta</h3>
+          <div id="tes-cta-msg"></div>
+          <div class="grid cols-3">
+            <div><label>Nombre</label><input id="tes-cta-nombre"></div>
+            <div><label>Tipo</label><select id="tes-cta-tipo"><option value="banco">Banco</option><option value="caja">Caja</option></select></div>
+            <div><label>Banco</label><input id="tes-cta-banco"></div>
+            <div><label>N° de cuenta</label><input id="tes-cta-numero"></div>
+            <div><label>Saldo inicial</label><input id="tes-cta-saldo" type="number" value="0"></div>
+          </div>
+          <button class="btn" onclick="tesCrearCuenta()">Guardar cuenta</button>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:.6rem">Cuentas</h3>
+          <table><thead><tr><th>Nombre</th><th>Tipo</th><th>Banco</th><th class="num">Saldo actual</th></tr></thead><tbody id="tes-cuentas-tbody"></tbody></table>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Nuevo movimiento</h3>
+          <div id="tes-mov-msg"></div>
+          <div class="grid cols-3">
+            <div><label>Cuenta</label><select id="tes-mov-cuenta"></select></div>
+            <div><label>Fecha</label><input id="tes-mov-fecha" type="date"></div>
+            <div><label>Tipo</label><select id="tes-mov-tipo"><option value="ingreso">Ingreso</option><option value="egreso">Egreso</option></select></div>
+            <div><label>Monto</label><input id="tes-mov-monto" type="number"></div>
+            <div><label>Glosa</label><input id="tes-mov-glosa"></div>
+          </div>
+          <button class="btn" onclick="tesCrearMovimiento()">Guardar movimiento</button>
+        </div>
+      </section>
+
+      <!-- ================= REMUNERACIONES ================= -->
+      <section class="module hidden" id="module-remuneraciones">
+        <h2>Remuneraciones</h2>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Nuevo empleado</h3>
+          <div id="rem-emp-msg"></div>
+          <div class="grid cols-3">
+            <div><label>RUT</label><input id="rem-emp-rut"></div>
+            <div><label>Nombre</label><input id="rem-emp-nombre"></div>
+            <div><label>Cargo</label><input id="rem-emp-cargo"></div>
+            <div><label>Sueldo base</label><input id="rem-emp-sueldo" type="number"></div>
+            <div><label>Fecha de ingreso</label><input id="rem-emp-fecha" type="date"></div>
+          </div>
+          <button class="btn" onclick="remCrearEmpleado()">Guardar empleado</button>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:.6rem">Empleados</h3>
+          <table><thead><tr><th>RUT</th><th>Nombre</th><th>Cargo</th><th class="num">Sueldo base</th></tr></thead><tbody id="rem-empleados-tbody"></tbody></table>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:1rem">Generar liquidación</h3>
+          <div id="rem-liq-msg"></div>
+          <div class="grid cols-3">
+            <div><label>Empleado</label><select id="rem-liq-empleado"></select></div>
+            <div><label>Periodo</label><input id="rem-liq-periodo" type="month"></div>
+          </div>
+          <p class="note" style="margin-bottom:.6rem">Se calcula con 10% previsión + 7% salud por defecto sobre el sueldo base — ajustable más adelante por empleado.</p>
+          <button class="btn" onclick="remGenerarLiquidacion()">Generar liquidación</button>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:.6rem">Liquidaciones</h3>
+          <table><thead><tr><th>Periodo</th><th>Empleado</th><th class="num">Sueldo base</th><th class="num">Previsión</th><th class="num">Salud</th><th class="num">Líquido</th></tr></thead><tbody id="rem-liquidaciones-tbody"></tbody></table>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
 
 <script>
 let accounts = [];
+let abProducts = [];
+let abBodegas = [];
+let abRecetaLineas = [];
+let abFacturaLineas = [];
+let abOrdenLineas = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -184,6 +448,11 @@ async function checkSession() {
     document.getElementById('who-email').textContent = user.email;
     await loadEmpresasEverywhere();
     await loadSiiStatus();
+    await abRecargarTodo();
+    await loadClientes();
+    await loadProveedores();
+    await loadTesoreria();
+    await loadRemuneraciones();
   } else {
     document.getElementById('login-screen').classList.remove('hidden');
     document.getElementById('app').classList.add('hidden');
@@ -211,12 +480,31 @@ function showBootstrap() {
     .catch((e) => alert(e.message));
 }
 
-document.querySelectorAll('.tabs button').forEach((btn) => {
+// ---- Navegación entre módulos ----
+document.querySelectorAll('.nav-item').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    document.querySelectorAll('main > section').forEach((s) => s.classList.add('hidden'));
+    document.querySelectorAll('.module').forEach((s) => s.classList.add('hidden'));
+    document.getElementById(`module-${btn.dataset.module}`).classList.remove('hidden');
+  });
+});
+// Sub-tabs de Contabilidad
+document.querySelectorAll('#module-contabilidad .subtabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#module-contabilidad .subtabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('#module-contabilidad > section').forEach((s) => s.classList.add('hidden'));
     document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden');
+  });
+});
+// Sub-tabs de Abastecimiento
+document.querySelectorAll('#module-abastecimiento .subtabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#module-abastecimiento .subtabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('#module-abastecimiento > section').forEach((s) => s.classList.add('hidden'));
+    document.getElementById(`abtab-${btn.dataset.abtab}`).classList.remove('hidden');
   });
 });
 
@@ -384,6 +672,342 @@ async function cargarBalance() {
     ${seccion('Gastos', b.gastos, b.totales.gastos)}
     <div class="card"><b>Resultado del ejercicio: ${fmt(b.totales.resultado_ejercicio)}</b></div>
   `;
+}
+
+// ================= ABASTECIMIENTO =================
+async function abRecargarTodo() {
+  const { bodegas } = await api('/api/abastecimiento/bodegas');
+  abBodegas = bodegas;
+  const bodegaOpts = bodegas.map((b) => `<option value="${b.id}">${b.nombre}</option>`).join('');
+  ['ab-fact-bodega', 'ab-op-bodega'].forEach((id) => { document.getElementById(id).innerHTML = bodegaOpts; });
+
+  const { products } = await api('/api/abastecimiento/products');
+  abProducts = products;
+  document.getElementById('ab-productos-tbody').innerHTML = products.map((p) => `<tr><td>${p.codigo}</td><td>${p.descripcion}</td><td>${p.origen}</td><td>${p.unidad_medida}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin productos.</td></tr>';
+  const prodOpts = products.map((p) => `<option value="${p.id}">${p.codigo} · ${p.descripcion}</option>`).join('');
+  ['ab-rec-producto', 'ab-kx-producto'].forEach((id) => { document.getElementById(id).innerHTML = prodOpts; });
+  document.getElementById('ab-op-producto').innerHTML = products.filter((p) => p.origen === 'producido').map((p) => `<option value="${p.id}">${p.codigo} · ${p.descripcion}</option>`).join('');
+
+  abFacturaLineas = [{}]; abRenderFacturaLineas();
+  abRecetaLineas = [{}]; abRenderRecetaLineas();
+  abOrdenLineas = []; abRenderOrdenLineas();
+
+  await abCargarPanel();
+  await abCargarFacturas();
+  await abCargarOrdenes();
+  await abCargarKardex();
+  await abCargarSaldos();
+}
+
+function materiaPrimaOptions(selected) {
+  return abProducts.filter((p) => p.origen !== 'producido').map((p) => `<option value="${p.id}" ${String(p.id)===String(selected)?'selected':''}>${p.codigo} · ${p.descripcion}</option>`).join('');
+}
+
+async function abCargarPanel() {
+  const d = await api('/api/abastecimiento/dashboard');
+  document.getElementById('ab-kpi-valor').textContent = `$${fmt(d.valor_inventario)}`;
+  document.getElementById('ab-kpi-compras').textContent = `$${fmt(d.compras_del_mes)}`;
+  document.getElementById('ab-kpi-produccion').textContent = `${d.produccion_del_mes} un.`;
+  document.getElementById('ab-kpi-alertas').textContent = `${d.alertas.length} productos`;
+  document.getElementById('ab-alertas-tbody').innerHTML = d.alertas.map((a) => `<tr><td>${a.codigo}</td><td>${a.descripcion}</td><td>${a.bodega}</td><td class="num">${fmt(a.actual)}</td><td class="num">${fmt(a.minimo)}</td></tr>`).join('') || '<tr><td colspan="5" class="note">Sin alertas.</td></tr>';
+}
+
+async function abCrearProducto() {
+  try {
+    const body = {
+      codigo: document.getElementById('ab-prod-codigo').value,
+      descripcion: document.getElementById('ab-prod-desc').value,
+      marca: document.getElementById('ab-prod-marca').value,
+      categoria: document.getElementById('ab-prod-categoria').value,
+      unidad_medida: document.getElementById('ab-prod-unidad').value,
+      origen: document.getElementById('ab-prod-origen').value,
+      cuenta_existencia_codigo: document.getElementById('ab-prod-cuenta-exist').value,
+      cuenta_costo_venta_codigo: document.getElementById('ab-prod-cuenta-costo').value,
+    };
+    await api('/api/abastecimiento/products', { method: 'POST', body: JSON.stringify(body) });
+    msg('ab-prod-msg', 'Producto guardado.', 'ok');
+    ['ab-prod-codigo','ab-prod-desc','ab-prod-marca','ab-prod-categoria','ab-prod-cuenta-exist','ab-prod-cuenta-costo'].forEach((id) => document.getElementById(id).value = '');
+    await abRecargarTodo();
+  } catch (e) { msg('ab-prod-msg', e.message, 'err'); }
+}
+
+async function abImportarCsv() {
+  try {
+    const file = document.getElementById('ab-import-file').files[0];
+    if (!file) throw new Error('Selecciona un archivo CSV.');
+    const fd = new FormData(); fd.append('file', file);
+    const res = await fetch('/api/abastecimiento/products/import-csv', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    msg('ab-import-msg', `Importados: ${data.importados}. Errores: ${data.errores.length}.`, data.errores.length ? 'err' : 'ok');
+    await abRecargarTodo();
+  } catch (e) { msg('ab-import-msg', e.message, 'err'); }
+}
+
+function abRenderRecetaLineas() {
+  document.getElementById('ab-rec-lineas').innerHTML = abRecetaLineas.map((l, i) => `
+    <div class="grid" style="grid-template-columns:2fr 1fr">
+      <div><label>Materia prima</label><select onchange="abRecetaLineas[${i}].materia_prima_id=this.value">${materiaPrimaOptions(l.materia_prima_id)}</select></div>
+      <div><label>Cantidad por unidad</label><input type="number" step="0.0001" value="${l.cantidad_por_unidad||''}" onchange="abRecetaLineas[${i}].cantidad_por_unidad=this.value"></div>
+    </div>`).join('');
+}
+function abAgregarLineaReceta() { abRecetaLineas.push({}); abRenderRecetaLineas(); }
+
+async function abGuardarReceta() {
+  try {
+    const product_id = document.getElementById('ab-rec-producto').value;
+    const mano_obra_directa_unitaria = Number(document.getElementById('ab-rec-mo').value || 0);
+    const lines = abRecetaLineas.filter((l) => l.materia_prima_id && l.cantidad_por_unidad);
+    await api('/api/abastecimiento/recipes', { method: 'POST', body: JSON.stringify({ product_id, mano_obra_directa_unitaria, lines }) });
+    msg('ab-prod-msg', 'Receta guardada.', 'ok');
+  } catch (e) { msg('ab-prod-msg', e.message, 'err'); }
+}
+
+function abRenderFacturaLineas() {
+  document.getElementById('ab-fact-lineas').innerHTML = abFacturaLineas.map((l, i) => `
+    <div class="grid cols-3">
+      <div><label>Producto</label><select onchange="abFacturaLineas[${i}].product_id=this.value">${abProducts.map((p) => `<option value="${p.id}" ${String(p.id)===String(l.product_id)?'selected':''}>${p.codigo} · ${p.descripcion}</option>`).join('')}</select></div>
+      <div><label>Cantidad</label><input type="number" step="0.0001" value="${l.cantidad||''}" onchange="abFacturaLineas[${i}].cantidad=this.value"></div>
+      <div><label>Costo unitario</label><input type="number" value="${l.costo_unitario||''}" onchange="abFacturaLineas[${i}].costo_unitario=this.value"></div>
+    </div>`).join('');
+}
+function abAgregarLineaFactura() { abFacturaLineas.push({}); abRenderFacturaLineas(); }
+
+async function abGuardarFactura() {
+  try {
+    const body = {
+      proveedor_rut: document.getElementById('ab-fact-rut').value,
+      proveedor_nombre: document.getElementById('ab-fact-nombre').value,
+      tipo_doc: document.getElementById('ab-fact-tipodoc').value,
+      folio: document.getElementById('ab-fact-folio').value,
+      fecha: document.getElementById('ab-fact-fecha').value,
+      bodega_id: document.getElementById('ab-fact-bodega').value,
+      origen: document.getElementById('ab-fact-origen').value,
+      lines: abFacturaLineas.filter((l) => l.product_id && l.cantidad && l.costo_unitario),
+    };
+    await api('/api/abastecimiento/purchase-invoices', { method: 'POST', body: JSON.stringify(body) });
+    msg('ab-fact-msg', 'Factura guardada como borrador.', 'ok');
+    abFacturaLineas = [{}]; abRenderFacturaLineas();
+    await abCargarFacturas();
+  } catch (e) { msg('ab-fact-msg', e.message, 'err'); }
+}
+
+async function abCargarFacturas() {
+  const { invoices } = await api('/api/abastecimiento/purchase-invoices');
+  document.getElementById('ab-facturas-tbody').innerHTML = invoices.map((f) => `
+    <tr>
+      <td>${new Date(f.fecha).toLocaleDateString('es-CL')}</td>
+      <td>${f.proveedor_nombre}</td>
+      <td>${f.tipo_doc} ${f.folio||''}</td>
+      <td>${f.origen}</td>
+      <td><span class="badge b-${f.estado}">${f.estado}</span></td>
+      <td>${f.estado === 'borrador' ? `<button class="ghost" onclick="abConfirmarFactura(${f.id})">Confirmar</button>` : '—'}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="note">Sin facturas.</td></tr>';
+}
+
+async function abConfirmarFactura(id) {
+  try {
+    const r = await api(`/api/abastecimiento/purchase-invoices/${id}/confirmar`, { method: 'POST' });
+    msg('ab-fact-msg', `Factura confirmada: ${r.lineas_movidas} líneas movidas, total $${fmt(r.total)}.`, 'ok');
+    await abRecargarTodo();
+  } catch (e) { msg('ab-fact-msg', e.message, 'err'); }
+}
+
+async function abPrellenarOrden() {
+  const product_id = document.getElementById('ab-op-producto').value;
+  const cantidad = Number(document.getElementById('ab-op-cantidad').value || 0);
+  if (!product_id || !cantidad) return;
+  const { recipe, lines } = await api(`/api/abastecimiento/recipes/${product_id}`);
+  if (!recipe) { abOrdenLineas = []; abRenderOrdenLineas(); return; }
+  document.getElementById('ab-op-mo').value = Math.round(recipe.mano_obra_directa_unitaria * cantidad);
+  abOrdenLineas = lines.map((l) => ({ materia_prima_id: l.materia_prima_id, cantidad: Number(l.cantidad_por_unidad) * cantidad, costo_unitario: '' }));
+  abRenderOrdenLineas();
+}
+
+function abRenderOrdenLineas() {
+  document.getElementById('ab-op-lineas').innerHTML = abOrdenLineas.map((l, i) => `
+    <div class="grid cols-3">
+      <div><label>Materia prima</label><select onchange="abOrdenLineas[${i}].materia_prima_id=this.value">${materiaPrimaOptions(l.materia_prima_id)}</select></div>
+      <div><label>Cantidad</label><input type="number" step="0.0001" value="${l.cantidad||''}" onchange="abOrdenLineas[${i}].cantidad=this.value"></div>
+      <div><label>Costo unitario vigente</label><input type="number" value="${l.costo_unitario||''}" onchange="abOrdenLineas[${i}].costo_unitario=this.value"></div>
+    </div>`).join('') || '<p class="note">Elige producto y cantidad para prellenar desde la receta.</p>';
+}
+
+async function abGuardarOrden() {
+  try {
+    const body = {
+      product_id: document.getElementById('ab-op-producto').value,
+      numero_orden: document.getElementById('ab-op-numero').value,
+      fecha: document.getElementById('ab-op-fecha').value,
+      bodega_id: document.getElementById('ab-op-bodega').value,
+      cantidad: Number(document.getElementById('ab-op-cantidad').value),
+      mano_obra_directa: Number(document.getElementById('ab-op-mo').value || 0),
+      lines: abOrdenLineas.filter((l) => l.materia_prima_id && l.cantidad && l.costo_unitario),
+    };
+    await api('/api/abastecimiento/production-orders', { method: 'POST', body: JSON.stringify(body) });
+    msg('ab-op-msg', 'Orden guardada como borrador.', 'ok');
+    await abCargarOrdenes();
+  } catch (e) { msg('ab-op-msg', e.message, 'err'); }
+}
+
+async function abCargarOrdenes() {
+  const { orders } = await api('/api/abastecimiento/production-orders');
+  document.getElementById('ab-ordenes-tbody').innerHTML = orders.map((o) => `
+    <tr>
+      <td>${new Date(o.fecha).toLocaleDateString('es-CL')}</td>
+      <td>${o.numero_orden}</td>
+      <td>${(abProducts.find((p) => p.id === o.product_id)||{}).codigo || o.product_id}</td>
+      <td class="num">${fmt(o.cantidad)}</td>
+      <td class="num">${o.costo_unitario_resultante ? fmt(o.costo_unitario_resultante) : '—'}</td>
+      <td><span class="badge b-${o.estado}">${o.estado}</span></td>
+      <td>${o.estado === 'borrador' ? `<button class="ghost" onclick="abConfirmarOrden(${o.id})">Confirmar</button>` : '—'}</td>
+    </tr>`).join('') || '<tr><td colspan="7" class="note">Sin órdenes.</td></tr>';
+}
+
+async function abConfirmarOrden(id) {
+  try {
+    const r = await api(`/api/abastecimiento/production-orders/${id}/confirmar`, { method: 'POST' });
+    msg('ab-op-msg', `Orden confirmada: costo unitario resultante $${fmt(r.costo_unitario_resultante)}.`, 'ok');
+    await abRecargarTodo();
+  } catch (e) { msg('ab-op-msg', e.message, 'err'); }
+}
+
+async function abCargarKardex() {
+  const product_id = document.getElementById('ab-kx-producto').value;
+  if (!product_id) return;
+  const { movimientos } = await api(`/api/abastecimiento/reportes/kardex?product_id=${product_id}`);
+  document.getElementById('ab-kardex-tbody').innerHTML = movimientos.map((m) => `
+    <tr>
+      <td>${new Date(m.fecha).toLocaleDateString('es-CL')}</td>
+      <td>${m.documento||''}</td>
+      <td>${m.tipo}</td>
+      <td class="num">${fmt(m.cantidad)}</td>
+      <td class="num">${fmt(m.costo_unitario)}</td>
+      <td class="num">${fmt(m.costo_total)}</td>
+      <td class="num">${fmt(m.saldo_cantidad)}</td>
+      <td class="num">${fmt(m.saldo_costo_unitario)}</td>
+    </tr>`).join('') || '<tr><td colspan="8" class="note">Sin movimientos.</td></tr>';
+}
+
+async function abCargarSaldos() {
+  const { saldos } = await api('/api/abastecimiento/reportes/saldos');
+  document.getElementById('ab-saldos-tbody').innerHTML = saldos.map((s) => `
+    <tr><td>${s.codigo}</td><td>${s.descripcion}</td><td>${s.bodega}</td><td class="num">${fmt(s.saldo_cantidad)}</td><td class="num">${fmt(s.saldo_costo_unitario)}</td><td class="num">${fmt(s.saldo_total)}</td></tr>
+  `).join('') || '<tr><td colspan="6" class="note">Sin stock registrado.</td></tr>';
+}
+
+// ================= CLIENTES =================
+async function loadClientes() {
+  const { clientes } = await api('/api/clientes');
+  document.getElementById('clientes-tbody').innerHTML = clientes.map((c) => `<tr><td>${c.rut}</td><td>${c.razon_social}</td><td>${c.email||''}</td><td>${c.telefono||''}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin clientes.</td></tr>';
+}
+async function crearCliente() {
+  try {
+    const body = {
+      rut: document.getElementById('cli-rut').value,
+      razon_social: document.getElementById('cli-razon').value,
+      email: document.getElementById('cli-email').value,
+      telefono: document.getElementById('cli-telefono').value,
+      direccion: document.getElementById('cli-direccion').value,
+    };
+    await api('/api/clientes', { method: 'POST', body: JSON.stringify(body) });
+    msg('cli-msg', 'Cliente guardado.', 'ok');
+    await loadClientes();
+  } catch (e) { msg('cli-msg', e.message, 'err'); }
+}
+
+// ================= PROVEEDORES =================
+async function loadProveedores() {
+  const { proveedores } = await api('/api/proveedores');
+  document.getElementById('proveedores-tbody').innerHTML = proveedores.map((p) => `<tr><td>${p.rut}</td><td>${p.razon_social}</td><td>${p.email||''}</td><td>${p.condicion_pago||''}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin proveedores.</td></tr>';
+}
+async function crearProveedor() {
+  try {
+    const body = {
+      rut: document.getElementById('prov-rut').value,
+      razon_social: document.getElementById('prov-razon').value,
+      email: document.getElementById('prov-email').value,
+      telefono: document.getElementById('prov-telefono').value,
+      condicion_pago: document.getElementById('prov-condicion').value,
+    };
+    await api('/api/proveedores', { method: 'POST', body: JSON.stringify(body) });
+    msg('prov-msg', 'Proveedor guardado.', 'ok');
+    await loadProveedores();
+  } catch (e) { msg('prov-msg', e.message, 'err'); }
+}
+
+// ================= TESORERÍA =================
+async function loadTesoreria() {
+  const { cuentas } = await api('/api/tesoreria/cuentas');
+  document.getElementById('tes-cuentas-tbody').innerHTML = cuentas.map((c) => `<tr><td>${c.nombre}</td><td>${c.tipo}</td><td>${c.banco||''}</td><td class="num">${fmt(c.saldo_actual)}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin cuentas.</td></tr>';
+  document.getElementById('tes-mov-cuenta').innerHTML = cuentas.map((c) => `<option value="${c.id}">${c.nombre}</option>`).join('');
+}
+async function tesCrearCuenta() {
+  try {
+    const body = {
+      nombre: document.getElementById('tes-cta-nombre').value,
+      tipo: document.getElementById('tes-cta-tipo').value,
+      banco: document.getElementById('tes-cta-banco').value,
+      numero_cuenta: document.getElementById('tes-cta-numero').value,
+      saldo_inicial: Number(document.getElementById('tes-cta-saldo').value || 0),
+    };
+    await api('/api/tesoreria/cuentas', { method: 'POST', body: JSON.stringify(body) });
+    msg('tes-cta-msg', 'Cuenta guardada.', 'ok');
+    await loadTesoreria();
+  } catch (e) { msg('tes-cta-msg', e.message, 'err'); }
+}
+async function tesCrearMovimiento() {
+  try {
+    const body = {
+      cuenta_id: document.getElementById('tes-mov-cuenta').value,
+      fecha: document.getElementById('tes-mov-fecha').value,
+      tipo: document.getElementById('tes-mov-tipo').value,
+      monto: Number(document.getElementById('tes-mov-monto').value),
+      glosa: document.getElementById('tes-mov-glosa').value,
+    };
+    await api('/api/tesoreria/movimientos', { method: 'POST', body: JSON.stringify(body) });
+    msg('tes-mov-msg', 'Movimiento guardado.', 'ok');
+    await loadTesoreria();
+  } catch (e) { msg('tes-mov-msg', e.message, 'err'); }
+}
+
+// ================= REMUNERACIONES =================
+async function loadRemuneraciones() {
+  const { empleados } = await api('/api/remuneraciones/empleados');
+  document.getElementById('rem-empleados-tbody').innerHTML = empleados.map((e) => `<tr><td>${e.rut}</td><td>${e.nombre}</td><td>${e.cargo||''}</td><td class="num">${fmt(e.sueldo_base)}</td></tr>`).join('') || '<tr><td colspan="4" class="note">Sin empleados.</td></tr>';
+  document.getElementById('rem-liq-empleado').innerHTML = empleados.map((e) => `<option value="${e.id}">${e.nombre} (${e.rut})</option>`).join('');
+  await loadLiquidaciones();
+}
+async function loadLiquidaciones() {
+  const { liquidaciones } = await api('/api/remuneraciones/liquidaciones');
+  document.getElementById('rem-liquidaciones-tbody').innerHTML = liquidaciones.map((l) => `
+    <tr><td>${l.periodo}</td><td>${l.nombre}</td><td class="num">${fmt(l.sueldo_base)}</td><td class="num">${fmt(l.descuento_prevision)}</td><td class="num">${fmt(l.descuento_salud)}</td><td class="num">${fmt(l.liquido_a_pago)}</td></tr>
+  `).join('') || '<tr><td colspan="6" class="note">Sin liquidaciones.</td></tr>';
+}
+async function remCrearEmpleado() {
+  try {
+    const body = {
+      rut: document.getElementById('rem-emp-rut').value,
+      nombre: document.getElementById('rem-emp-nombre').value,
+      cargo: document.getElementById('rem-emp-cargo').value,
+      sueldo_base: Number(document.getElementById('rem-emp-sueldo').value || 0),
+      fecha_ingreso: document.getElementById('rem-emp-fecha').value,
+    };
+    await api('/api/remuneraciones/empleados', { method: 'POST', body: JSON.stringify(body) });
+    msg('rem-emp-msg', 'Empleado guardado.', 'ok');
+    await loadRemuneraciones();
+  } catch (e) { msg('rem-emp-msg', e.message, 'err'); }
+}
+async function remGenerarLiquidacion() {
+  try {
+    const body = {
+      empleado_id: document.getElementById('rem-liq-empleado').value,
+      periodo: document.getElementById('rem-liq-periodo').value,
+    };
+    await api('/api/remuneraciones/liquidaciones', { method: 'POST', body: JSON.stringify(body) });
+    msg('rem-liq-msg', 'Liquidación generada.', 'ok');
+    await loadLiquidaciones();
+  } catch (e) { msg('rem-liq-msg', e.message, 'err'); }
 }
 
 checkSession();
