@@ -385,6 +385,55 @@ app.get('/api/reportes/balance', async (req, res) => {
   });
 });
 
+// Panel ejecutivo del módulo Contabilidad: documentos por clasificar/
+// centralizar, asientos del mes y si el balance del mes cuadra. Todo sale
+// de datos reales ya existentes (documents/journal_entries/journal_lines),
+// nada se inventa.
+app.get('/api/reportes/kpis', async (req, res) => {
+  const { empresa_id } = req.query;
+  if (!empresa_id) return res.status(400).json({ error: 'Falta empresa_id.' });
+  const periodoActual = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+
+  const [{ rows: pendientes }, { rows: clasificados }, { rows: asientosMes }, balanceMes] = await Promise.all([
+    db.query(`SELECT COUNT(*)::int AS n FROM ${db.SCHEMA}.documents WHERE empresa_id = $1 AND estado = 'pendiente'`, [empresa_id]),
+    db.query(`SELECT COUNT(*)::int AS n FROM ${db.SCHEMA}.documents WHERE empresa_id = $1 AND estado = 'clasificado'`, [empresa_id]),
+    db.query(`SELECT COUNT(*)::int AS n FROM ${db.SCHEMA}.journal_entries WHERE empresa_id = $1 AND periodo = $2`, [empresa_id, periodoActual]),
+    (async () => {
+      const { rows } = await db.query(
+        `SELECT a.tipo, COALESCE(SUM(jl.debe),0) AS total_debe, COALESCE(SUM(jl.haber),0) AS total_haber
+         FROM ${db.SCHEMA}.accounts a
+         LEFT JOIN (
+           ${db.SCHEMA}.journal_lines jl
+           JOIN ${db.SCHEMA}.journal_entries je
+             ON je.id = jl.journal_entry_id AND je.empresa_id = $1 AND je.periodo = $2
+         ) ON jl.account_id = a.id
+         GROUP BY a.id`,
+        [empresa_id, periodoActual]
+      );
+      let activos = 0, pasivos = 0, patrimonio = 0, ingresos = 0, gastos = 0;
+      for (const r of rows) {
+        const saldo = Number(r.total_debe) - Number(r.total_haber);
+        if (r.tipo === 'activo') activos += saldo;
+        else if (r.tipo === 'pasivo') pasivos += -saldo;
+        else if (r.tipo === 'patrimonio') patrimonio += -saldo;
+        else if (r.tipo === 'ingreso') ingresos += -saldo;
+        else if (r.tipo === 'gasto') gastos += saldo;
+      }
+      const resultado = ingresos - gastos;
+      return { activos, pasivos, patrimonio: patrimonio + resultado, resultado_ejercicio: resultado, cuadra: Math.abs(activos - (pasivos + patrimonio + resultado)) < 0.01 };
+    })(),
+  ]);
+
+  res.json({
+    periodo: periodoActual,
+    documentos_pendientes: pendientes[0].n,
+    documentos_por_centralizar: clasificados[0].n,
+    asientos_del_mes: asientosMes[0].n,
+    resultado_ejercicio_mes: balanceMes.resultado_ejercicio,
+    balance_cuadra: balanceMes.cuadra,
+  });
+});
+
 // ---------- Frontend nuevo (React, en migración) ----------
 // Vive en /nuevo, sin tocar la app clásica que sigue en / — así el usuario
 // puede ver el diseño nuevo (marca real + dashboards ejecutivos) sin que
