@@ -356,8 +356,11 @@ app.get('/api/reportes/balance', async (req, res) => {
             COALESCE(SUM(jl.debe),0) AS total_debe,
             COALESCE(SUM(jl.haber),0) AS total_haber
      FROM ${db.SCHEMA}.accounts a
-     LEFT JOIN ${db.SCHEMA}.journal_lines jl ON jl.account_id = a.id
-     LEFT JOIN ${db.SCHEMA}.journal_entries je ON je.id = jl.journal_entry_id AND je.empresa_id = $1 ${periodoFilter}
+     LEFT JOIN (
+       ${db.SCHEMA}.journal_lines jl
+       JOIN ${db.SCHEMA}.journal_entries je
+         ON je.id = jl.journal_entry_id AND je.empresa_id = $1 ${periodoFilter}
+     ) ON jl.account_id = a.id
      GROUP BY a.id
      HAVING COALESCE(SUM(jl.debe),0) <> 0 OR COALESCE(SUM(jl.haber),0) <> 0
      ORDER BY a.codigo`,
