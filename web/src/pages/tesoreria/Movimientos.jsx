@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { api, fmt, fmtFecha } from '../../lib/api';
 import { useAuth } from '../../lib/AuthContext';
 
@@ -34,6 +34,12 @@ export default function Movimientos() {
     } catch (err) { setError(err.message); } finally { setSaving(false); }
   }
 
+  async function eliminar(m) {
+    const extra = m.doc_tipo ? ' Es un cobro/pago de factura: también se eliminará su asiento contable y la factura volverá a quedar pendiente.' : '';
+    if (!window.confirm(`¿Eliminar el movimiento "${m.glosa || m.tipo}" por $${fmt(m.monto)}?${extra}`)) return;
+    try { await api(`/api/tesoreria/movimientos/${m.id}`, { method: 'DELETE' }); cargar(); } catch (err) { setError(err.message); }
+  }
+
   if (!empresaId) {
     return <div className="card rounded-xl p-8 text-center text-muted">Selecciona una empresa activa arriba.</div>;
   }
@@ -47,7 +53,7 @@ export default function Movimientos() {
             <thead className="bg-bg">
               <tr className="text-left text-xs uppercase tracking-wide text-muted">
                 <th className="px-3 py-2">Fecha</th><th className="px-3 py-2">Cuenta</th><th className="px-3 py-2">Tipo</th>
-                <th className="px-3 py-2 text-right">Monto</th><th className="px-3 py-2">Glosa</th>
+                <th className="px-3 py-2 text-right">Monto</th><th className="px-3 py-2">Glosa</th><th className="px-3 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -59,10 +65,13 @@ export default function Movimientos() {
                     <span className={`badge ${m.tipo === 'ingreso' ? 'badge-ok' : 'badge-bad'}`}>{m.tipo}</span>
                   </td>
                   <td className="px-3 py-2 text-right tnum">${fmt(m.monto)}</td>
-                  <td className="px-3 py-2 text-muted">{m.glosa || '—'}</td>
+                  <td className="px-3 py-2 text-muted">{m.glosa || '—'}{m.doc_tipo && <span className="badge badge-ok ml-2">{m.doc_tipo === 'venta' ? 'cobro factura' : 'pago factura'}</span>}</td>
+                  <td className="px-3 py-2 text-right">
+                    <button onClick={() => eliminar(m)} title="Eliminar" className="text-muted hover:text-crimson"><Trash2 size={15} /></button>
+                  </td>
                 </tr>
               ))}
-              {!movimientos.length && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted">Sin movimientos todavía.</td></tr>}
+              {!movimientos.length && <tr><td colSpan={6} className="px-3 py-4 text-center text-muted">Sin movimientos todavía.</td></tr>}
             </tbody>
           </table>
         </div>

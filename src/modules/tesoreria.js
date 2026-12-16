@@ -161,6 +161,30 @@ function router() {
   });
 
 
+  // Eliminar un movimiento (para corregir errores de digitación). Si era un
+  // cobro/pago vinculado a una factura, se elimina también su asiento
+  // contable, en la misma transacción, y la factura vuelve a quedar pendiente.
+  r.delete('/movimientos/:id', async (req, res) => {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: [mov] } = await client.query(`SELECT * FROM ${S}.movimientos WHERE id = $1 FOR UPDATE`, [req.params.id]);
+      if (!mov) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Movimiento no encontrado.' }); }
+      await client.query(`DELETE FROM ${S}.movimientos WHERE id = $1`, [mov.id]);
+      if (mov.journal_entry_id) {
+        await client.query(`DELETE FROM contabilidad.journal_lines WHERE journal_entry_id = $1`, [mov.journal_entry_id]);
+        await client.query(`DELETE FROM contabilidad.journal_entries WHERE id = $1`, [mov.journal_entry_id]);
+      }
+      await client.query('COMMIT');
+      res.json({ ok: true, asiento_eliminado: !!mov.journal_entry_id });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
   // ================= Proyección de flujo de caja =================
   r.get('/proyeccion', async (req, res) => {
     const { empresa_id, semanas, hoy } = req.query;
