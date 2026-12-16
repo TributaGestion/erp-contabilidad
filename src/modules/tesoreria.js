@@ -82,6 +82,46 @@ function router() {
     res.status(201).json({ movimiento: rows[0] });
   });
 
+  // Panel ejecutivo: liquidez total, cuentas con saldo negativo, y
+  // movimientos del mes — todo calculado desde cuentas/movimientos reales,
+  // nada se proyecta todavía (no hay presupuesto ni movimientos recurrentes
+  // configurados, así que no se inventa un "flujo de caja proyectado").
+  r.get('/kpis', async (req, res) => {
+    const { empresa_id } = req.query;
+    if (!empresa_id) return res.status(400).json({ error: 'Falta empresa_id.' });
+    const periodoActual = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+
+    const { rows: cuentas } = await db.query(`
+      SELECT c.*, COALESCE(c.saldo_inicial,0) + COALESCE(SUM(CASE WHEN m.tipo='ingreso' THEN m.monto ELSE -m.monto END),0) AS saldo_actual
+      FROM ${S}.cuentas c LEFT JOIN ${S}.movimientos m ON m.cuenta_id = c.id
+      WHERE c.empresa_id = $1
+      GROUP BY c.id ORDER BY c.nombre
+    `, [empresa_id]);
+
+    const liquidez_total = round2(cuentas.reduce((a, c) => a + Number(c.saldo_actual), 0));
+    const cuentas_negativas = cuentas.filter((c) => Number(c.saldo_actual) < 0)
+      .map((c) => ({ nombre: c.nombre, saldo: Number(c.saldo_actual) }));
+
+    const { rows: movMes } = await db.query(`
+      SELECT m.tipo, COALESCE(SUM(m.monto),0) AS total
+      FROM ${S}.movimientos m JOIN ${S}.cuentas c ON c.id = m.cuenta_id
+      WHERE c.empresa_id = $1 AND to_char(m.fecha,'YYYY-MM') = $2
+      GROUP BY m.tipo
+    `, [empresa_id, periodoActual]);
+    const ingresos_del_mes = round2(Number(movMes.find((m) => m.tipo === 'ingreso')?.total || 0));
+    const egresos_del_mes = round2(Number(movMes.find((m) => m.tipo === 'egreso')?.total || 0));
+
+    res.json({
+      periodo: periodoActual,
+      liquidez_total,
+      cuentas_con_saldo_negativo: cuentas_negativas.length,
+      alertas: cuentas_negativas,
+      ingresos_del_mes,
+      egresos_del_mes,
+      cuentas: cuentas.map((c) => ({ nombre: c.nombre, tipo: c.tipo, saldo_actual: Number(c.saldo_actual) })),
+    });
+  });
+
   return r;
 }
 

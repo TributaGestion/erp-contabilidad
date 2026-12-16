@@ -9,6 +9,8 @@ import InventarioModule from './pages/inventario/InventarioModule';
 import ComprasModule from './pages/compras/ComprasModule';
 import VentasModule from './pages/ventas/VentasModule';
 import ContabilidadModule from './pages/contabilidad/ContabilidadModule';
+import TesoreriaModule from './pages/tesoreria/TesoreriaModule';
+import RemuneracionesModule from './pages/remuneraciones/RemuneracionesModule';
 
 function Gate() {
   const { user } = useAuth();
@@ -24,9 +26,9 @@ function Gate() {
         <Route path="inventario" element={<InventarioModule />} />
         <Route path="compras" element={<ComprasModule />} />
         <Route path="ventas" element={<VentasModule />} />
-        <Route path="tesoreria" element={<ModulePlaceholder nombre="Tesorería" />} />
+        <Route path="tesoreria" element={<TesoreriaModule />} />
         <Route path="contabilidad" element={<ContabilidadModule />} />
-        <Route path="remuneraciones" element={<ModulePlaceholder nombre="Remuneraciones" />} />
+        <Route path="remuneraciones" element={<RemuneracionesModule />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -205,6 +205,36 @@ function router() {
     }
   });
 
+  // Panel ejecutivo: dotación, nómina base, costo de liquidaciones generadas
+  // este periodo, y empleados a quienes todavía no se les genera la
+  // liquidación del mes — calculado de empleados/liquidaciones reales.
+  r.get('/kpis', async (req, res) => {
+    const { empresa_id } = req.query;
+    if (!empresa_id) return res.status(400).json({ error: 'Falta empresa_id.' });
+    const periodoActual = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+
+    const { rows: empleados } = await db.query(`SELECT * FROM ${S}.empleados WHERE empresa_id = $1 ORDER BY nombre`, [empresa_id]);
+    const dotacion = empleados.length;
+    const nomina_base = round2(empleados.reduce((a, e) => a + Number(e.sueldo_base), 0));
+
+    const { rows: liqMes } = await db.query(
+      `SELECT l.* FROM ${S}.liquidaciones l JOIN ${S}.empleados e ON e.id = l.empleado_id WHERE e.empresa_id = $1 AND l.periodo = $2`,
+      [empresa_id, periodoActual]
+    );
+    const costo_liquidaciones_mes = round2(liqMes.reduce((a, l) => a + Number(l.liquido_a_pago), 0));
+    const idsConLiquidacion = new Set(liqMes.map((l) => l.empleado_id));
+    const empleados_sin_liquidar = empleados.filter((e) => !idsConLiquidacion.has(e.id)).map((e) => ({ id: e.id, nombre: e.nombre, rut: e.rut }));
+
+    res.json({
+      periodo: periodoActual,
+      dotacion,
+      nomina_base,
+      costo_liquidaciones_mes,
+      liquidaciones_generadas_mes: liqMes.length,
+      empleados_sin_liquidar,
+    });
+  });
+
   return r;
 }
 
