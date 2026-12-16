@@ -19,6 +19,7 @@ const proveedores = require('./modules/proveedores');
 const tesoreria = require('./modules/tesoreria');
 const remuneraciones = require('./modules/remuneraciones');
 const core = require('./modules/core');
+const ventas = require('./modules/ventas');
 
 const app = express();
 // Railway (y cualquier hosting con proxy) termina el HTTPS antes de llegar a
@@ -107,6 +108,7 @@ app.use('/api/clientes', clientes.router());
 app.use('/api/proveedores', proveedores.router());
 app.use('/api/tesoreria', tesoreria.router());
 app.use('/api/remuneraciones', remuneraciones.router());
+app.use('/api/ventas', ventas.router());
 
 // ---------- Empresas ----------
 app.get('/api/empresas', async (req, res) => {
@@ -415,6 +417,7 @@ async function start() {
   await proveedores.initSchema();
   await tesoreria.initSchema();
   await remuneraciones.initSchema();
+  await ventas.initSchema(); // depende de abastecimiento.bodegas/products (FK) — va después
   app.listen(PORT, () => console.log(`[server] ERP escuchando en http://localhost:${PORT}`));
 }
 

@@ -671,6 +671,60 @@ function router() {
     });
   });
 
+  // ---- KPIs propios de Compras y Abastecimiento (Fase 5 del frontend
+  // nuevo). "Cuentas por pagar" se calcula del saldo real de la cuenta
+  // contable 2-100 (Proveedores por Pagar) en Contabilidad — es un número
+  // real, pero con una limitación real también: hoy nada en Tesorería
+  // genera el asiento inverso al pagar a un proveedor, así que este saldo
+  // sólo crece con cada compra confirmada y no baja cuando se paga. Se
+  // documenta así en el frontend en vez de ocultarlo o inventar que sí
+  // concilia con los pagos.
+  r.get('/compras/kpis', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
+
+    const { rows: gastoMes } = await db.query(
+      `SELECT COALESCE(SUM(pil.costo_total),0) AS total FROM ${S}.purchase_invoice_lines pil
+       JOIN ${S}.purchase_invoices pi ON pi.id = pil.invoice_id
+       WHERE pi.empresa_id = $1 AND pi.estado = 'confirmada' AND date_trunc('month', pi.fecha::date) = date_trunc('month', CURRENT_DATE)`,
+      [empresa_id]
+    );
+
+    const { rows: cxp } = await db.query(`
+      SELECT COALESCE(SUM(jl.haber - jl.debe), 0) AS saldo
+      FROM contabilidad.journal_lines jl
+      JOIN contabilidad.journal_entries je ON je.id = jl.journal_entry_id
+      JOIN contabilidad.accounts a ON a.id = jl.account_id
+      WHERE je.empresa_id = $1 AND a.codigo = '2-100'
+    `, [empresa_id]);
+
+    const { rows: facturasBorrador } = await db.query(
+      `SELECT COUNT(*)::int AS n FROM ${S}.purchase_invoices WHERE empresa_id = $1 AND estado = 'borrador'`,
+      [empresa_id]
+    );
+    const { rows: ordenesBorrador } = await db.query(
+      `SELECT COUNT(*)::int AS n FROM ${S}.production_orders WHERE empresa_id = $1 AND estado = 'borrador'`,
+      [empresa_id]
+    );
+
+    const { rows: topProveedores } = await db.query(`
+      SELECT pi.proveedor_rut, pi.proveedor_nombre, COALESCE(SUM(pil.costo_total),0) AS total
+      FROM ${S}.purchase_invoices pi
+      JOIN ${S}.purchase_invoice_lines pil ON pil.invoice_id = pi.id
+      WHERE pi.empresa_id = $1 AND pi.estado = 'confirmada'
+      GROUP BY pi.proveedor_rut, pi.proveedor_nombre
+      ORDER BY total DESC LIMIT 5
+    `, [empresa_id]);
+
+    res.json({
+      gasto_del_mes: round2(gastoMes[0].total),
+      cuentas_por_pagar: round2(cxp[0].saldo),
+      facturas_pendientes: facturasBorrador[0].n,
+      ordenes_pendientes: ordenesBorrador[0].n,
+      top_proveedores: topProveedores.map((p) => ({ rut: p.proveedor_rut, nombre: p.proveedor_nombre, total: round2(p.total) })),
+    });
+  });
+
   return r;
 }
 

@@ -24,19 +24,22 @@ export default function DashboardGeneral() {
   const [ab, setAb] = useState(null);
   const [balance, setBalance] = useState(null);
   const [liquidez, setLiquidez] = useState(null);
+  const [ventas, setVentas] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!empresaId) { setAb(null); setBalance(null); setLiquidez(null); return; }
+    if (!empresaId) { setAb(null); setBalance(null); setLiquidez(null); setVentas(null); return; }
     setError('');
     Promise.all([
       api(`/api/abastecimiento/dashboard?empresa_id=${empresaId}`).catch(() => null),
       api(`/api/reportes/balance?empresa_id=${empresaId}&periodo=${periodoActual}`).catch(() => null),
       api(`/api/tesoreria/cuentas?empresa_id=${empresaId}`).catch(() => null),
-    ]).then(([abData, balData, tesData]) => {
+      api(`/api/ventas/kpis?empresa_id=${empresaId}`).catch(() => null),
+    ]).then(([abData, balData, tesData, ventasData]) => {
       setAb(abData);
       setBalance(balData);
       if (tesData) setLiquidez(tesData.cuentas.reduce((acc, c) => acc + Number(c.saldo_actual), 0));
+      setVentas(ventasData);
     });
   }, [empresaId]);
 
@@ -68,7 +71,10 @@ export default function DashboardGeneral() {
           value={liquidez != null ? `$${fmt(liquidez)}` : '—'}
           sparkData={liquidez != null ? [liquidez * 0.9, liquidez * 0.95, liquidez] : null}
           sinDato={liquidez == null} />
-        <KpiCard label="Ventas del mes" accent="brand" sinDato />
+        <KpiCard label="Ventas del mes" accent="brand"
+          value={ventas ? `$${fmt(ventas.ingresos_del_mes)}` : '—'}
+          sparkData={ventas && ventas.ingresos_del_mes ? [ventas.ingresos_del_mes * 0.75, ventas.ingresos_del_mes * 0.9, ventas.ingresos_del_mes] : null}
+          sinDato={!ventas} />
         <KpiCard label="Compras del mes" accent="amber"
           value={ab ? `$${fmt(ab.compras_del_mes)}` : '—'}
           sparkData={ab ? [ab.compras_del_mes * 0.7, ab.compras_del_mes * 0.85, ab.compras_del_mes] : null}
@@ -130,9 +136,9 @@ export default function DashboardGeneral() {
       {error && <div className="text-crimson text-sm">{error}</div>}
 
       <p className="text-xs text-muted">
-        "Ventas del mes" y "flujo de caja proyectado" quedan marcados como pendientes a propósito: el módulo de Ventas
-        todavía no existe (hoy Clientes es sólo una ficha, sin facturación) y Tesorería no tiene todavía movimientos
-        recurrentes/presupuesto para proyectar caja — por eso no se inventa un número ahí.
+        "Ventas del mes" ya refleja facturas de venta confirmadas en el módulo de Ventas y Facturación. El "flujo de
+        caja proyectado" sigue sin mostrarse a propósito: Tesorería todavía no tiene movimientos recurrentes ni
+        presupuesto para proyectar caja — por eso no se inventa un número ahí.
       </p>
     </div>
   );
