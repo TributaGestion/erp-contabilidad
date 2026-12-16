@@ -69,7 +69,12 @@ function calcularLiquidacion({ sueldoBase, afp, tipoContrato, saludPct, conGrati
   const prevision = round2(baseAfpSalud * PARAMETROS.tasaAfpObligatoria);
   const comisionAfpPct = PARAMETROS.comisionAfpPct[afp] ?? PARAMETROS.comisionAfpPct.capital;
   const comisionAfp = round2(baseAfpSalud * (comisionAfpPct / 100));
-  const salud = round2(baseAfpSalud * (Number(saludPct) || PARAMETROS.tasaSaludMinima));
+  // saludPct puede venir como fracción (0.07) o como porcentaje (7): un valor
+  // mayor que 1 se interpreta como porcentaje, para no descontar un 700%.
+  let tasaSalud = Number(saludPct) || PARAMETROS.tasaSaludMinima;
+  if (tasaSalud > 1) tasaSalud = tasaSalud / 100;
+  if (tasaSalud < PARAMETROS.tasaSaludMinima) tasaSalud = PARAMETROS.tasaSaludMinima; // 7% es el mínimo legal
+  const salud = round2(baseAfpSalud * tasaSalud);
 
   const baseCesantia = Math.min(totalImponible, topeCesantia);
   const cesantiaTrabajador = tipoContrato === 'indefinido' ? round2(baseCesantia * PARAMETROS.cesantiaIndefinidoTrabajador) : 0;

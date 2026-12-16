@@ -161,6 +161,15 @@ function requireEmpresaId(req, res, fromQuery) {
   return empresa_id;
 }
 
+// Bodega y productos de un documento deben ser de la MISMA empresa.
+async function validarPertenencia(empresa_id, bodega_id, productIds) {
+  const { rows: b } = await db.query(`SELECT 1 FROM ${S}.bodegas WHERE id = $1 AND empresa_id = $2`, [bodega_id, empresa_id]);
+  if (!b[0]) throw Object.assign(new Error('La bodega no existe o no pertenece a esta empresa.'), { status: 400 });
+  const ids = [...new Set(productIds.map(Number))];
+  const { rows: p } = await db.query(`SELECT id FROM ${S}.products WHERE id = ANY($1::int[]) AND empresa_id = $2`, [ids, empresa_id]);
+  if (p.length !== ids.length) throw Object.assign(new Error('Algún producto no existe o no pertenece a esta empresa.'), { status: 400 });
+}
+
 async function saldoActual(client, productId, bodegaId) {
   const { rows } = await client.query(
     `SELECT saldo_cantidad, saldo_costo_unitario, saldo_total FROM ${S}.stock_movements
@@ -331,6 +340,7 @@ function router() {
       if (!proveedor_nombre || !fecha || !bodega_id || !Array.isArray(lines) || lines.length === 0) {
         return res.status(400).json({ error: 'Falta proveedor_nombre, fecha, bodega_id o lines.' });
       }
+      await validarPertenencia(empresa_id, bodega_id, lines.map((l) => l.product_id));
       const { rows } = await db.query(
         `INSERT INTO ${S}.purchase_invoices (empresa_id, proveedor_rut, proveedor_nombre, tipo_doc, folio, fecha, bodega_id, origen)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
@@ -359,7 +369,7 @@ function router() {
       }
       res.status(201).json({ invoice });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 
@@ -454,6 +464,7 @@ function router() {
       if (!product_id || !numero_orden || !fecha || !bodega_id || !cantidad || !Array.isArray(lines) || lines.length === 0) {
         return res.status(400).json({ error: 'Faltan datos de la orden (incluida al menos una línea de materia prima).' });
       }
+      await validarPertenencia(empresa_id, bodega_id, [product_id, ...lines.map((l) => l.materia_prima_id)]);
       const { rows } = await db.query(
         `INSERT INTO ${S}.production_orders (empresa_id, product_id, numero_orden, fecha, bodega_id, cantidad, mano_obra_directa)
          VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
@@ -470,7 +481,7 @@ function router() {
       res.status(201).json({ order });
     } catch (err) {
       if (err.code === '23505') return res.status(409).json({ error: 'Ya existe una orden con ese número.' });
-      res.status(500).json({ error: err.message });
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 

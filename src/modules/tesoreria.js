@@ -51,6 +51,7 @@ function router() {
     const { empresa_id, nombre, tipo, banco, numero_cuenta, saldo_inicial } = req.body || {};
     if (!empresa_id) return res.status(400).json({ error: 'Falta empresa_id.' });
     if (!nombre || !tipo) return res.status(400).json({ error: 'Falta nombre o tipo.' });
+    if (!['banco', 'caja'].includes(tipo)) return res.status(400).json({ error: 'El tipo de cuenta debe ser "banco" o "caja".' });
     const { rows } = await db.query(
       `INSERT INTO ${S}.cuentas (empresa_id, nombre, tipo, banco, numero_cuenta, saldo_inicial) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
       [empresa_id, nombre, tipo, banco || null, numero_cuenta || null, saldo_inicial || 0]
@@ -75,6 +76,8 @@ function router() {
   r.post('/movimientos', async (req, res) => {
     const { cuenta_id, fecha, tipo, monto, glosa } = req.body || {};
     if (!cuenta_id || !fecha || !tipo || !monto) return res.status(400).json({ error: 'Falta cuenta_id, fecha, tipo o monto.' });
+    if (!['ingreso', 'egreso'].includes(tipo)) return res.status(400).json({ error: 'El tipo de movimiento debe ser "ingreso" o "egreso".' });
+    if (!(Number(monto) > 0)) return res.status(400).json({ error: 'El monto debe ser un número mayor que cero (el tipo ingreso/egreso ya indica el signo).' });
     const { rows } = await db.query(
       `INSERT INTO ${S}.movimientos (cuenta_id, fecha, tipo, monto, glosa) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
       [cuenta_id, fecha, tipo, round2(monto), glosa || null]

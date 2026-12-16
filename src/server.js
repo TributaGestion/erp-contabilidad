@@ -2,6 +2,8 @@ require('dotenv').config();
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
+const errores = require('./errores');
+errores.instalar(); // antes de definir rutas: ninguna ruta async puede botar el servidor
 const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
 const multer = require('multer');
@@ -455,6 +457,9 @@ if (fs.existsSync(publicReactDir)) {
 
 // ---------- Frontend clásico (estático) ----------
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+// Manejador de errores final (debe ir después de todas las rutas).
+app.use(errores.manejador());
 
 const PORT = process.env.PORT || 3000;
 

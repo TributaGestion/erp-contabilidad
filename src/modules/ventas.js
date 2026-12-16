@@ -42,6 +42,16 @@ async function saldoActual(client, productId, bodegaId) {
   return rows[0] || { saldo_cantidad: 0, saldo_costo_unitario: 0, saldo_total: 0 };
 }
 
+// La bodega y los productos de un documento deben ser de la MISMA empresa:
+// si no, una empresa podría descontar stock (y costo) de otra.
+async function validarPertenencia(empresa_id, bodega_id, productIds) {
+  const { rows: b } = await db.query(`SELECT 1 FROM ${AB}.bodegas WHERE id = $1 AND empresa_id = $2`, [bodega_id, empresa_id]);
+  if (!b[0]) throw Object.assign(new Error('La bodega no existe o no pertenece a esta empresa.'), { status: 400 });
+  const ids = [...new Set(productIds.map(Number))];
+  const { rows: p } = await db.query(`SELECT id FROM ${AB}.products WHERE id = ANY($1::int[]) AND empresa_id = $2`, [ids, empresa_id]);
+  if (p.length !== ids.length) throw Object.assign(new Error('Algún producto no existe o no pertenece a esta empresa.'), { status: 400 });
+}
+
 async function initSchema() {
   await db.query(`CREATE SCHEMA IF NOT EXISTS ${S}`);
   await db.query(`
@@ -106,8 +116,11 @@ function router() {
       if (cliente_rut && !esRutValido(cliente_rut)) {
         return res.status(400).json({ error: `El RUT ${cliente_rut} no es válido (el dígito verificador no corresponde).` });
       }
+      await validarPertenencia(empresa_id, bodega_id, lines.map((l) => l.product_id));
       const neto = round2(lines.reduce((a, l) => a + Number(l.cantidad) * Number(l.precio_unitario), 0));
-      const iva = round2(neto * TASA_IVA);
+      // En Chile los montos de un DTE van en pesos enteros: el IVA se redondea
+      // al peso (no puede quedar con centavos, el SII rechaza el documento).
+      const iva = Math.round(neto * TASA_IVA);
       const total = round2(neto + iva);
       const { rows } = await db.query(
         `INSERT INTO ${S}.sales_invoices (empresa_id, cliente_rut, cliente_nombre, tipo_doc, folio, fecha, bodega_id, neto, iva, total)
@@ -124,7 +137,7 @@ function router() {
       }
       res.status(201).json({ invoice });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(err.status || 500).json({ error: err.message });
     }
   });
 
