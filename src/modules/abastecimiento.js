@@ -142,6 +142,9 @@ async function initSchema() {
   await db.query(`DROP INDEX IF EXISTS ${S}.products_codigo_key`).catch(() => {});
   await db.query(`
     ALTER TABLE ${S}.products DROP CONSTRAINT IF EXISTS products_codigo_key;
+    -- v2 creó bodegas.nombre como UNIQUE global: dos empresas no podían tener
+    -- una "Bodega Central" cada una. Ahora es único por empresa (índice de abajo).
+    ALTER TABLE ${S}.bodegas DROP CONSTRAINT IF EXISTS bodegas_nombre_key;
     ALTER TABLE ${S}.production_orders DROP CONSTRAINT IF EXISTS production_orders_numero_orden_key;
     CREATE UNIQUE INDEX IF NOT EXISTS uq_products_empresa_codigo ON ${S}.products(empresa_id, codigo);
     CREATE UNIQUE INDEX IF NOT EXISTS uq_bodegas_empresa_nombre ON ${S}.bodegas(empresa_id, nombre);
