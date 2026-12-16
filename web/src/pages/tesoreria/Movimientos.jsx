@@ -109,9 +109,9 @@ export default function Movimientos() {
       </form>
 
       <p className="text-xs text-muted">
-        Estos movimientos de Tesorería hoy quedan aislados: no generan el asiento inverso en Contabilidad al pagar a
-        un proveedor o cobrar a un cliente (por eso "cuentas por pagar/cobrar" en Compras y Ventas sólo crecen).
-        Conectar esto de verdad queda pendiente para una fase futura.
+        Para cobrar una factura de venta o pagar una de compra usa la pestaña "Cobros y pagos": ahí el movimiento queda
+        vinculado a la factura y genera su asiento contable. Aquí se registran los demás movimientos (gastos menores,
+        aportes, comisiones bancarias, etc.). Los movimientos con fecha futura entran en la proyección de caja.
       </p>
     </div>
   );

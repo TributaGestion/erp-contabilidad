@@ -28,3 +28,19 @@ export function fmtFecha(iso) {
   if (!m) return iso;
   return `${m[3]}-${m[2]}-${m[1]}`;
 }
+
+// Monto en pesos con signo correcto: -444616 → "−$444.616" (no "$-444.616").
+export function money(n) {
+  const v = Math.round(Number(n || 0));
+  return `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('es-CL')}`;
+}
+
+// Eje Y compacto para gráficos: 1.250.000 → "$1,3M", 250.000 → "$250k".
+export function moneyCorto(n) {
+  const v = Number(n || 0);
+  const a = Math.abs(v);
+  const s = v < 0 ? '−' : '';
+  if (a >= 1e6) return `${s}$${(a / 1e6).toLocaleString('es-CL', { maximumFractionDigits: 1 })}M`;
+  if (a >= 1e3) return `${s}$${Math.round(a / 1e3).toLocaleString('es-CL')}k`;
+  return `${s}$${Math.round(a)}`;
+}

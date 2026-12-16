@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts';
 import { useAuth } from '../lib/AuthContext';
-import { api, fmt } from '../lib/api';
+import { api, fmt, money, fmtFecha } from '../lib/api';
 import KpiCard from '../components/KpiCard';
+import FlujoCajaChart from '../components/FlujoCajaChart';
+import { Link } from 'react-router-dom';
 
 const hoy = new Date();
 const periodoActual = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
@@ -25,21 +27,24 @@ export default function DashboardGeneral() {
   const [balance, setBalance] = useState(null);
   const [liquidez, setLiquidez] = useState(null);
   const [ventas, setVentas] = useState(null);
+  const [proy, setProy] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!empresaId) { setAb(null); setBalance(null); setLiquidez(null); setVentas(null); return; }
+    if (!empresaId) { setAb(null); setBalance(null); setLiquidez(null); setVentas(null); setProy(null); return; }
     setError('');
     Promise.all([
       api(`/api/abastecimiento/dashboard?empresa_id=${empresaId}`).catch(() => null),
       api(`/api/reportes/balance?empresa_id=${empresaId}&periodo=${periodoActual}`).catch(() => null),
       api(`/api/tesoreria/cuentas?empresa_id=${empresaId}`).catch(() => null),
       api(`/api/ventas/kpis?empresa_id=${empresaId}`).catch(() => null),
-    ]).then(([abData, balData, tesData, ventasData]) => {
+      api(`/api/tesoreria/proyeccion?empresa_id=${empresaId}&semanas=13`).catch(() => null),
+    ]).then(([abData, balData, tesData, ventasData, proyData]) => {
       setAb(abData);
       setBalance(balData);
       if (tesData) setLiquidez(tesData.cuentas.reduce((acc, c) => acc + Number(c.saldo_actual), 0));
       setVentas(ventasData);
+      setProy(proyData);
     });
   }, [empresaId]);
 
@@ -67,22 +72,43 @@ export default function DashboardGeneral() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard label="Liquidez en Tesorería" accent="celeste"
-          value={liquidez != null ? `$${fmt(liquidez)}` : '—'}
-          sparkData={liquidez != null ? [liquidez * 0.9, liquidez * 0.95, liquidez] : null}
-          sinDato={liquidez == null} />
+        <KpiCard label="Liquidez hoy" accent="celeste"
+          value={proy ? money(proy.saldo_inicial) : (liquidez != null ? money(liquidez) : '—')}
+          sparkData={proy ? [proy.saldo_inicial, ...proy.semanas_detalle.map((x) => x.saldo_final)] : null}
+          sinDato={!proy && liquidez == null} />
         <KpiCard label="Ventas del mes" accent="brand"
-          value={ventas ? `$${fmt(ventas.ingresos_del_mes)}` : '—'}
-          sparkData={ventas && ventas.ingresos_del_mes ? [ventas.ingresos_del_mes * 0.75, ventas.ingresos_del_mes * 0.9, ventas.ingresos_del_mes] : null}
+          value={ventas ? money(ventas.ingresos_del_mes) : '—'}
           sinDato={!ventas} />
         <KpiCard label="Compras del mes" accent="amber"
-          value={ab ? `$${fmt(ab.compras_del_mes)}` : '—'}
-          sparkData={ab ? [ab.compras_del_mes * 0.7, ab.compras_del_mes * 0.85, ab.compras_del_mes] : null}
+          value={ab ? money(ab.compras_del_mes) : '—'}
           sinDato={!ab} />
         <KpiCard label="Valor de inventario" accent="accent"
-          value={ab ? `$${fmt(ab.valor_inventario)}` : '—'}
-          sparkData={ab ? [ab.valor_inventario * 0.8, ab.valor_inventario * 0.9, ab.valor_inventario] : null}
+          value={ab ? money(ab.valor_inventario) : '—'}
           sinDato={!ab} />
+      </div>
+
+      <div className="card rounded-xl p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Caja proyectada — próximas 13 semanas</h3>
+            <p className="text-xs text-muted mt-0.5">Cobros y pagos pendientes, remuneraciones, leyes sociales, F29 y movimientos programados de Tesorería.</p>
+          </div>
+          {proy && (
+            <div className="flex gap-5 text-xs">
+              <div><div className="text-muted">Saldo al {fmtFecha(proy.hasta)}</div><div className={`tnum text-base font-bold ${proy.saldo_final < 0 ? 'text-crimson' : 'text-ink'}`}>{money(proy.saldo_final)}</div></div>
+              <div><div className="text-muted">Saldo mínimo</div><div className={`tnum text-base font-bold ${proy.saldo_minimo < 0 ? 'text-crimson' : 'text-ink'}`}>{money(proy.saldo_minimo)}</div></div>
+            </div>
+          )}
+        </div>
+        {proy?.primera_semana_negativa && (
+          <div className="rounded-lg bg-crimson-soft border border-crimson/30 text-crimson text-xs px-3 py-2 mb-3">
+            ⚠ La caja queda en negativo en la semana {proy.primera_semana_negativa.semana} ({fmtFecha(proy.primera_semana_negativa.inicio)} al {fmtFecha(proy.primera_semana_negativa.fin)}): {money(proy.primera_semana_negativa.saldo)}.
+          </div>
+        )}
+        {proy ? <FlujoCajaChart proyeccion={proy} height={250} /> : <p className="text-muted text-sm">Sin datos de Tesorería todavía.</p>}
+        <div className="text-xs text-muted mt-2">
+          Detalle semana a semana, cobros, pagos y movimientos programados en <Link to="/tesoreria" className="text-celeste font-semibold hover:underline">Tesorería → Proyección de caja</Link>.
+        </div>
       </div>
 
       {alertasTotal > 0 && (
@@ -136,9 +162,8 @@ export default function DashboardGeneral() {
       {error && <div className="text-crimson text-sm">{error}</div>}
 
       <p className="text-xs text-muted">
-        "Ventas del mes" ya refleja facturas de venta confirmadas en el módulo de Ventas y Facturación. El "flujo de
-        caja proyectado" sigue sin mostrarse a propósito: Tesorería todavía no tiene movimientos recurrentes ni
-        presupuesto para proyectar caja — por eso no se inventa un número ahí.
+        "Ventas del mes" refleja las facturas de venta confirmadas. La caja proyectada parte del saldo real de las cuentas
+        de Tesorería y suma solo flujos que existen en el sistema (facturas pendientes, nómina, F29 y programados).
       </p>
     </div>
   );
