@@ -5,6 +5,7 @@ import Shell from './components/Shell/Shell';
 import DashboardGeneral from './pages/DashboardGeneral';
 import ModulePlaceholder from './pages/ModulePlaceholder';
 import CoreModule from './pages/core/CoreModule';
+import InventarioModule from './pages/inventario/InventarioModule';
 
 function Gate() {
   const { user } = useAuth();
@@ -17,7 +18,7 @@ function Gate() {
       <Route element={<Shell />}>
         <Route index element={<DashboardGeneral />} />
         <Route path="core" element={<CoreModule />} />
-        <Route path="inventario" element={<ModulePlaceholder nombre="Inventario y Logística" />} />
+        <Route path="inventario" element={<InventarioModule />} />
         <Route path="compras" element={<ModulePlaceholder nombre="Compras y Abastecimiento" />} />
         <Route path="ventas" element={<ModulePlaceholder nombre="Ventas y Facturación" />} />
         <Route path="tesoreria" element={<ModulePlaceholder nombre="Tesorería" />} />

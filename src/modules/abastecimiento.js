@@ -609,6 +609,68 @@ function router() {
     });
   });
 
+  // ---- KPIs propios de Inventario y Logística (Fase 4 del frontend nuevo).
+  // Comparte datos con /dashboard (que alimenta el Panel General y el
+  // módulo de Compras), pero con métricas específicas de stock: rotación,
+  // top productos por valor, y las mismas alertas de stock mínimo.
+  r.get('/inventario/kpis', async (req, res) => {
+    const empresa_id = requireEmpresaId(req, res, true);
+    if (!empresa_id) return;
+
+    const { rows: saldos } = await db.query(`
+      SELECT DISTINCT ON (sm.product_id, sm.bodega_id)
+        sm.product_id, sm.bodega_id, p.codigo, p.descripcion, p.origen, b.nombre AS bodega,
+        sm.saldo_cantidad, sm.saldo_total
+      FROM ${S}.stock_movements sm
+      JOIN ${S}.products p ON p.id = sm.product_id
+      JOIN ${S}.bodegas b ON b.id = sm.bodega_id
+      WHERE p.empresa_id = $1
+      ORDER BY sm.product_id, sm.bodega_id, sm.id DESC
+    `, [empresa_id]);
+    const valorInventario = round2(saldos.reduce((a, s) => a + Number(s.saldo_total), 0));
+
+    // Rotación = salidas del mes (a costo) / valor promedio de inventario.
+    // Es un proxy razonable con los datos que existen hoy (no hay todavía
+    // un módulo de Ventas que entregue el costo de venta real) — se explica
+    // así en el frontend, no se presenta como una métrica contable exacta.
+    const { rows: salidasMes } = await db.query(
+      `SELECT COALESCE(SUM(sm.costo_total),0) AS total FROM ${S}.stock_movements sm
+       JOIN ${S}.products p ON p.id = sm.product_id
+       WHERE p.empresa_id = $1 AND sm.tipo = 'salida' AND date_trunc('month', sm.fecha::date) = date_trunc('month', CURRENT_DATE)`,
+      [empresa_id]
+    );
+    const rotacionMensual = valorInventario > 0 ? round2(Number(salidasMes[0].total) / valorInventario) : null;
+
+    const topProductos = [...saldos]
+      .sort((a, b) => Number(b.saldo_total) - Number(a.saldo_total))
+      .slice(0, 5)
+      .map((s) => ({ codigo: s.codigo, descripcion: s.descripcion, origen: s.origen, bodega: s.bodega, valor: Number(s.saldo_total), cantidad: Number(s.saldo_cantidad) }));
+
+    const { rows: minimos } = await db.query(`
+      SELECT psm.*, p.codigo, p.descripcion, b.nombre AS bodega FROM ${S}.product_stock_minimo psm
+      JOIN ${S}.products p ON p.id = psm.product_id
+      JOIN ${S}.bodegas b ON b.id = psm.bodega_id
+      WHERE p.empresa_id = $1
+    `, [empresa_id]);
+    const alertas = [];
+    for (const m of minimos) {
+      const actual = saldos.find((s) => s.product_id === m.product_id && s.bodega_id === m.bodega_id);
+      const cantidadActual = actual ? Number(actual.saldo_cantidad) : 0;
+      if (cantidadActual < Number(m.stock_minimo)) {
+        alertas.push({ codigo: m.codigo, descripcion: m.descripcion, bodega: m.bodega, actual: cantidadActual, minimo: Number(m.stock_minimo) });
+      }
+    }
+
+    res.json({
+      valor_inventario: valorInventario,
+      rotacion_mensual: rotacionMensual,
+      salidas_del_mes: round2(Number(salidasMes[0].total)),
+      top_productos: topProductos,
+      alertas,
+      productos_con_stock: saldos.filter((s) => Number(s.saldo_cantidad) > 0).length,
+    });
+  });
+
   return r;
 }
 
