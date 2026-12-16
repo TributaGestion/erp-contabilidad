@@ -18,6 +18,7 @@ const clientes = require('./modules/clientes');
 const proveedores = require('./modules/proveedores');
 const tesoreria = require('./modules/tesoreria');
 const remuneraciones = require('./modules/remuneraciones');
+const core = require('./modules/core');
 
 const app = express();
 // Railway (y cualquier hosting con proxy) termina el HTTPS antes de llegar a
@@ -94,7 +95,13 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+// Registra en core.auditoria cada escritura (POST/PUT/DELETE) de la API —
+// ver detalle en src/modules/core.js. Va después del no-store de arriba y
+// antes de los routers de módulo para cubrirlos a todos por igual.
+app.use('/api', core.auditMiddleware());
+
 // ---------- Otros módulos del ERP (cada uno en su propio schema) ----------
+app.use('/api/core', core.router());
 app.use('/api/abastecimiento', abastecimiento.router());
 app.use('/api/clientes', clientes.router());
 app.use('/api/proveedores', proveedores.router());
@@ -402,6 +409,7 @@ const PORT = process.env.PORT || 3000;
 
 async function start() {
   await db.init();
+  await core.initSchema();
   await abastecimiento.initSchema();
   await clientes.initSchema();
   await proveedores.initSchema();
